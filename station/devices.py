@@ -184,11 +184,12 @@ class Found:
     friendly: str = ""
     hint: str = ""
     prefix: str = ""
+    flash_serial: str = field(default="", repr=False)
 
     # Only open, compatible adapters receive an automatic read-only connection.
     @property
     def autorun(self):
-        return PROFILES[self.model].adapter in {"moon", "octo", "snap", "sdcp"}
+        return PROFILES[self.model].adapter in {"moon", "octo", "snap", "sdcp", "ulti", "flash"}
 
     @property
     def alias(self):
@@ -203,6 +204,12 @@ class Found:
         if self.hint and not re.fullmatch(r"[\w .()+-]{1,64}", self.hint):
             raise ValueError("Invalid printer model.")
         adapter = PROFILES[self.model].adapter
+        if self.flash_serial and (
+            adapter != "flash"
+            or not re.fullmatch(r"[A-Za-z0-9_-]{6,64}", self.flash_serial)
+            or token("flash", self.flash_serial) != self.identity
+        ):
+            raise ValueError("Invalid printer identity.")
         if route_prefix(self.prefix, adapter) != self.prefix:
             raise ValueError("Invalid service path.")
         default = ADAPTERS[adapter].port
@@ -411,6 +418,12 @@ def aliases(d):
         result.add(f"Klipper / Moonraker@{d.ip}:{d.port}")
     elif d.adapter == "octo":
         result.add(f"OctoPrint@{d.ip}:{d.port}")
+    elif d.adapter in {"creality", "creality2"}:
+        result.add(f"Creality LAN printer@{d.ip}:{d.port or d.link.port}")
+    elif d.adapter == "ulti":
+        result.add(f"UltiMaker LAN printer@{d.ip}:{d.port or d.link.port}")
+    elif d.adapter == "prusa":
+        result.add(f"PrusaLink@{d.ip}:{d.port or d.link.port}")
     return result
 
 
@@ -465,7 +478,9 @@ class Wall:
                 continue
             if d.model == f.model and d.adapter == "mirror" and d.prefix == f.prefix:
                 return "known", d
-            if same_endpoint(d, incoming) or (d.adapter in ("snap", "moon") and f.alias in aliases(d)):
+            if same_endpoint(d, incoming) or (
+                d.adapter in ("snap", "moon", "creality", "creality2") and f.alias in aliases(d)
+            ):
                 if (
                     d.automatic
                     and not d.saved

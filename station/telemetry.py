@@ -259,22 +259,56 @@ def prusa(data, detail=None):
 
 def flash(data):
     p = data.get("detail") or data.get("data") or data
-    return job(
-        p["status"],
+    state = {"calibrate_doing": "Calibrating", "canceling": "Cancelling"}.get(p["status"], p["status"])
+    result = job(
+        state,
         p.get("printProgress"),
         p.get("printFileName"),
-        p.get("nozzleTemp"),
-        p.get("platformTemp"),
+        p.get("rightTemp", p.get("nozzleTemp")),
+        p.get("platTemp", p.get("platformTemp")),
         p.get("estimatedTime"),
-        p.get("currentPrintLayer"),
-        p.get("totalPrintLayer"),
+        p.get("printLayer", p.get("currentPrintLayer")),
+        p.get("targetPrintLayer", p.get("totalPrintLayer")),
         100,
+    )
+    return replace(
+        result,
+        nozzle_target=number(p.get("rightTargetTemp"), ceiling=1000),
+        bed_target=number(p.get("platTargetTemp"), ceiling=600),
+        elapsed=number(p.get("printDuration"), ceiling=31_536_000)
+        if result.state in ("Printing", "Paused", "Complete")
+        else None,
+        speed_factor=number(p.get("printSpeedAdjust"), ceiling=10000),
+        fan=number(p.get("coolingFanSpeed"), ceiling=100),
+        estimated=result.remaining is not None,
     )
 
 
 def ulti(data):
-    return job(
-        data["state"], data.get("progress"), data.get("name"), seconds=data.get("time_remaining"), scale=100
+    status = data.get("state") or data["status"]
+    total = number(data.get("time_total"), ceiling=31_536_000)
+    elapsed = number(data.get("time_elapsed"), ceiling=31_536_000)
+    ratio = data.get("progress")
+    remaining = number(data.get("time_remaining"), ceiling=31_536_000)
+    derived = False
+    if total and elapsed is not None:
+        if ratio is None:
+            ratio = min(1, elapsed / total)
+        if remaining is None and elapsed < total:
+            remaining = total - elapsed
+            derived = True
+    # A user can also be asked to clear an aborted job. Do not invent a finish.
+    result = job(
+        "Awaiting cleanup" if status == "wait_cleanup" else status,
+        ratio,
+        data.get("name"),
+        seconds=remaining,
+        scale=100,
+    )
+    return replace(
+        result,
+        elapsed=elapsed if result.state in ("Printing", "Paused", "Complete") else None,
+        estimated=derived and result.remaining is not None,
     )
 
 

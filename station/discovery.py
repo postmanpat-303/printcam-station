@@ -3,6 +3,7 @@
 import json
 import re
 import socket
+import struct
 import threading
 import time
 
@@ -14,7 +15,18 @@ SERVICES = [
     "_moonraker._tcp.local.",
     "_octoprint._tcp.local.",
     "_prusalink._tcp.local.",
+    "_ultimaker._tcp.local.",
 ]
+SERVICES_PTR = "_services._dns-sd._udp.local."
+MDNS = ("224.0.0.251", 5353)
+FLASH = ("225.0.0.9", 19000)
+FLASH_MODELS = {
+    0x0023: "Adventurer 5M",
+    0x0024: "Adventurer 5M Pro",
+    0x0026: "AD5X",
+    0x0028: "Creator 5",
+    0x0029: "Creator 5 Pro",
+}
 SSDP = ("239.255.255.250", 1900)
 TYPES = {"20025": "Anycubic Kobra S1", "20030": "Anycubic Kobra X"}
 
@@ -77,9 +89,60 @@ def sdcp(data, host):
         return
 
 
+def flashforge(data, host):
+    """Recognise modern Flashforge replies by their product fields, not mutable nicknames."""
+    if not 276 <= len(data) <= 512:
+        return
+    vid, pid, _, family, http = struct.unpack_from("!5H", data, 0x86)
+    if vid != 0x2B71 or pid not in FLASH_MODELS or family != 0x5A02 or http != 8898:
+        return
+    raw = data[0x92:0x112].partition(b"\0")[0]
+    if not re.fullmatch(rb"[A-Za-z0-9_-]{6,64}", raw):
+        return
+    serial = raw.decode("ascii")
+    return Found("Flashforge " + FLASH_MODELS[pid], host, http, token("flash", serial), flash_serial=serial)
+
+
+def service_question():
+    """Standard DNS-SD service type question for Creality's per-device UDP type."""
+    from zeroconf import DNSOutgoing, DNSQuestion
+
+    packet = DNSOutgoing(0, multicast=False)
+    packet.add_question(DNSQuestion(SERVICES_PTR, 12, 1))
+    return packet.packets()[0]
+
+
+def creality(data, host):
+    """A responder may be a proxy. Offer a review tile and never contact it automatically."""
+    from zeroconf import DNSIncoming, DNSPointer
+
+    if not 12 <= len(data) <= 8192:
+        return
+    try:
+        msg = DNSIncoming(data)
+        if not msg.valid or not msg.is_response() or not 1 <= msg.num_answers <= 128:
+            return
+        identities = {
+            entry.alias.casefold()
+            for entry in msg.answers()
+            if isinstance(entry, DNSPointer)
+            and entry.ttl > 0
+            and entry.name.casefold() == SERVICES_PTR
+            and re.fullmatch(r"_creality-[a-f0-9]{12,16}\._udp\.local\.", entry.alias, re.I | re.ASCII)
+        }
+    except (ValueError, TypeError, IndexError, AttributeError, OverflowError, struct.error):
+        return
+    if len(identities) == 1:
+        return Found("Creality LAN printer", host, 9999, token("creality", identities.pop()))
+
+
 def datagram(kind, data, host):
     if not private(host):
         return
+    if kind == "Creality":
+        return creality(data, host)
+    if kind == "Flashforge":
+        return flashforge(data, host)
     if kind == "SDCP":
         return sdcp(data, host)
     if kind == "Bambu":
@@ -101,7 +164,7 @@ def datagram(kind, data, host):
                 )
             return
         title = "Bambu Lab " + model
-    else:
+    elif kind == "Anycubic":
         title = anycubic(data)
         if not title:
             code = re.fullmatch(r"(?:urn:)?ac:3dprinter:(\d{4,6})", header(data, "ST"), re.I)
@@ -113,6 +176,8 @@ def datagram(kind, data, host):
                     hint="Anycubic " + code[1],
                 )
             return
+    else:
+        return
     uid = header(data, "USN").split("::")[0]
     return Found(title, host, identity=token(PROFILES[title].adapter, uid))
 
@@ -137,6 +202,12 @@ def bonjour(service, name, host, port, props):
             friendly = alias
         port = 80
         uid = (props.get(b"sn") or b"").decode("utf8", "ignore") or name
+    elif service == SERVICES[4]:
+        # A Cura cluster can expose several machines. Keep one-to-one
+        # camera attribution by only taking a standalone printer here.
+        if port != 80 or props.get(b"type") != b"printer" or props.get(b"cluster_size", b"1") != b"1":
+            return
+        return Found("UltiMaker LAN printer", host, port, token("ulti", name))
     elif service == SERVICES[3]:
         # Buddy advertises PrusaLink on TCP 80. The service alone tells us
         # neither the exact printer model nor its owner's choice of login.
@@ -180,6 +251,8 @@ class Discovery:
             ("Bambu", self.listen),
             ("Anycubic", self.listen),
             ("SDCP", self.listen),
+            ("Flashforge", self.listen),
+            ("Creality", self.listen),
         ):
             threading.Thread(
                 target=self.supervise, args=(name, fn), daemon=True, name="Discover " + name
@@ -253,6 +326,10 @@ class Discovery:
                     next_send = time.monotonic() + 60
                     if name == "SDCP":
                         sock.sendto(b"M99999", ("255.255.255.255", 3000))
+                    elif name == "Flashforge":
+                        sock.sendto(b"DISCOVER", FLASH)
+                    elif name == "Creality":
+                        sock.sendto(service_question(), MDNS)
                     elif name == "Anycubic":
                         for device_type in TYPES:
                             msg = (
@@ -262,7 +339,9 @@ class Discovery:
                             )
                             sock.sendto(msg.encode("ascii"), SSDP)
                 try:
-                    data, (host, _) = sock.recvfrom(8192)
+                    data, (host, port) = sock.recvfrom(8192)
                 except TimeoutError:
+                    continue
+                if name == "Creality" and port != 5353:
                     continue
                 self.send(datagram(name, data, host))

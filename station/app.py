@@ -58,6 +58,7 @@ class Main(QMainWindow):
         self.scan = None
         self.scan_dialog = None
         self.sightings = {}
+        self.flash_ids = {}
         self.received = queue.Queue(maxsize=128)
         self.warnings = set()
         self.moves = {}
@@ -533,6 +534,7 @@ class Main(QMainWindow):
 
     def restart_scan(self):
         self.scan_epoch += 1
+        self.flash_ids.clear()
         self.warnings.clear()
         if self.scan:
             self.scan.stop()
@@ -855,6 +857,8 @@ class Main(QMainWindow):
             self.activity.new_angle(d.uid)
         self.secrets[d.uid] = secret
         self.moves.pop(d.uid, None)
+        if chosen.serial or (old and old.d.ip != chosen.ip):
+            self.flash_ids.pop(chosen.uid, None)
         self.connect_device(chosen)
         self.save()
         self.page = self.wall.devices.index(chosen) // self.capacity
@@ -879,6 +883,7 @@ class Main(QMainWindow):
         self.media.last.pop(uid, None)
         self.reset_history(uid)
         self.secrets.pop(uid, None)
+        self.flash_ids.pop(uid, None)
         self.moves.pop(uid, None)
         self.states.pop(uid, None)
         self.save()
@@ -936,6 +941,16 @@ class Main(QMainWindow):
             return
         if d is not None:
             self.sightings[d.uid] = time.monotonic()
+            if (
+                found.flash_serial
+                and not d.serial
+                and found.identity == d.identity
+                and d.ip == found.ip
+                and d.adapter == "flash"
+                and d.model == found.model
+                and d.port == found.port
+            ):
+                self.flash_ids[d.uid] = found.flash_serial
         if event == "known" and d.uid in self.moves and d.identity and found.identity == d.identity:
             self.moves.pop(d.uid, None)
         if event in ("added", "upgraded"):
@@ -954,6 +969,7 @@ class Main(QMainWindow):
             self.states[d.uid].d = d
             self.save()
         elif event == "moved":
+            self.flash_ids.pop(d.uid, None)
             if self.moves.get(d.uid) != found.ip:
                 self.moves[d.uid] = found.ip
                 self.activity.record(d.uid, "moved", time.monotonic(), datetime.now())
@@ -1077,6 +1093,7 @@ class Main(QMainWindow):
             event.ignore()
             return
         self.desktop.close()
+        self.flash_ids.clear()
         self.assistant.consent(False)
         if self.mini:
             self.mini.close()

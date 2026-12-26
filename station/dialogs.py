@@ -481,6 +481,15 @@ class Edit(Dialog):
         self.content.addLayout(window_actions)
         self.serial = QLineEdit(d.serial if d else "")
         self.serial_box, _ = field(self.content, "Serial number for status", self.serial)
+        self.fill_serial = button(
+            "Use detected serial",
+            self.use_serial,
+            "small",
+            "print",
+            "Fill the serial from this printer’s local announcement. It is stored with settings only if you save.",
+        )
+        self.content.addWidget(self.fill_serial, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.detected = ""
         self.use_key = QCheckBox("This print server needs an API key")
         self.use_key.setChecked(bool(d and (d.saved or owner.secrets.get(d.uid))))
         self.content.addWidget(self.use_key)
@@ -594,6 +603,25 @@ class Edit(Dialog):
             self.url.setFocus()
         else:
             self.host.setFocus()
+
+    def detected_serial(self):
+        if (
+            self.d
+            and self.d.adapter == "flash"
+            and self.method.currentData() == "flash"
+            and self.host.text().strip() == self.d.ip
+            and self.port.value() == self.d.port
+            and not self.moved
+        ):
+            return self.owner.flash_ids.get(self.d.uid, "")
+        return ""
+
+    def use_serial(self):
+        value = self.detected_serial()
+        if value and not self.serial.text():
+            self.detected = value
+            self.serial.setText(value)
+            self.key.setFocus()
 
     def proceed(self):
         if (
@@ -824,6 +852,12 @@ class Edit(Dialog):
         self.refresh.setVisible(a == "mirror")
         self.adjust.setVisible(a == "mirror")
         self.serial_box.setVisible(a == "flash")
+        known_serial = self.detected_serial()
+        if self.detected and not known_serial and self.serial.text() == self.detected:
+            self.detected = ""
+            self.key.clear()
+            self.serial.clear()
+        self.fill_serial.setVisible(bool(known_serial and not self.serial.text()))
         self.login_box.setVisible(a == "prusa")
         self.user_box.setVisible(self.digest())
         key_title = "PrusaLink password" if self.digest() else spec.key

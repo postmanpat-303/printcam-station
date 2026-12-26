@@ -79,12 +79,14 @@ ADAPTERS = {
         "Creality LAN",
         9999,
         "Status uses a local WebSocket. A fitted camera needs a working MJPEG stream.",
+        discover="DNS-SD",
         sample=STREAM,
     ),
     "creality2": Adapter(
         "Creality LAN",
         9999,
         "Status uses a local WebSocket. Newer firmware may restrict video. Add an external camera if needed.",
+        discover="DNS-SD",
         sample=":8000/?action=stream",
     ),
     "sdcp": Adapter(
@@ -100,13 +102,14 @@ ADAPTERS = {
         "The stock LAN interface uses a serial number and check code for status. A camera can work separately.",
         "Check code",
         False,
-        "",
+        "Flashforge LAN",
         STREAM,
     ),
     "ulti": Adapter(
         "UltiMaker LAN",
         80,
         "Use the printer's local API. Some firmware limits camera access.",
+        discover="Bonjour",
         sample=STREAM,
     ),
     "kobra": Adapter(

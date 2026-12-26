@@ -60,6 +60,8 @@
   {"brand":"Flashforge","model":"Adventurer 5M","volume":[220,220,220],"adapter":"flash","camera":"Camera if fitted","source":"https://wiki.flashforge.com/resource/adventurer_series_manual/260529-ad5m%E8%AF%B4%E6%98%8E%E4%B9%A6-%E4%B8%AD%E8%8B%B1-%E6%A0%87%E5%87%86%E7%89%88-fx.pdf#page=7"},
   {"brand":"Flashforge","model":"Adventurer 5M Pro","volume":[220,220,220],"adapter":"flash","camera":"Built-in camera","source":"https://ca.flashforge.com/products/adventurer-5m-pro-3d-printer"},
   {"brand":"Flashforge","model":"AD5X","volume":[220,220,220],"adapter":"flash","camera":"Optional camera","source":"https://wiki.flashforge.com/resource/pictures/ad5x_picture/ad5x_introduction/ad5x_%E4%B8%AD%E8%8B%B1%E5%BF%AB%E5%90%AF%E6%8C%87%E5%8D%97.pdf#page=14"},
+  {"brand":"Flashforge","model":"Creator 5","volume":[256,256,256],"adapter":"flash","camera":"Built-in 720p camera","source":"https://www.flashforge.com/products/flashforge-creator-5"},
+  {"brand":"Flashforge","model":"Creator 5 Pro","volume":[256,256,256],"adapter":"flash","camera":"Built-in 720p camera","source":"https://www.flashforge.com/products/flashforge-creator-5-pro"},
   {"brand":"QIDI","model":"Plus4","volume":[305,305,280],"adapter":"qidi","camera":"Webcam if exposed in Fluidd","source":"https://eu.qidi3d.com/products/plus4-3d-printer"},
   {"brand":"QIDI","model":"Q1 Pro","volume":[245,245,240],"adapter":"qidi","camera":"Webcam if exposed in Fluidd","source":"https://qidi3d.com/products/q1-pro-3d-printer"},
   {"brand":"QIDI","model":"Q2","volume":[270,270,256],"adapter":"qidi","camera":"Webcam if exposed in Fluidd","source":"https://qidi3d.com/products/qidi-q2"},

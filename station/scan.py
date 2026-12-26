@@ -65,7 +65,7 @@ class Scan(Dialog):
         self.content.addLayout(self.actions_row)
         self.content.addWidget(
             label(
-                "Listens for Snapmaker U1, Bambu Lab, supported Anycubic models, SDCP 3, Moonraker, OctoPrint and PrusaLink. No IP range scanning.",
+                "Local announcements include Klipper, OctoPrint, PrusaLink, Snapmaker, Bambu Lab, Anycubic, Flashforge, Creality, UltiMaker and SDCP 3. No IP range scanning.",
                 12,
                 False,
                 "muted",
