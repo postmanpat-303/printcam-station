@@ -493,6 +493,8 @@ class Main(QMainWindow):
     def toggle_demo(self):
         if self.mini:
             self.mini.close()
+        if self.inspector and self.inspector.remote:
+            self.inspector.close()
         if self.offline and self.demo:
             self.close()
             return
@@ -662,6 +664,8 @@ class Main(QMainWindow):
                 self.reconnect(uid)
             elif dlg.target == "capture":
                 self.capture(uid)
+            elif dlg.target == "slice":
+                self.open_current(dlg.selected)
 
     def wall_photo(self):
         if not self.demo and not self.offline and self.current:
@@ -719,6 +723,22 @@ class Main(QMainWindow):
         self.activity.forget(uid)
         self.desktop.pending.remove(uid)
         self.sightings.pop(uid, None)
+
+    def open_current(self, pick):
+        from .inspector import Inspector
+        from .livefile import selection
+
+        if self.offline or self.demo or not pick:
+            return
+        state = self.states.get(pick.uid)
+        if pick.uid in self.moves or selection(state, time.monotonic()) != pick:
+            self.message("The print changed. Reopen Printer details to select the current job.")
+            return
+        if not self.inspector:
+            self.inspector = Inspector(self)
+        self.inspector.open_current(pick, state.d, self.secrets.get(pick.uid, ""))
+        self.inspector.show()
+        self.inspector.raise_()
 
     def open_code(self, path=None):
         from .inspector import Inspector, choose_file

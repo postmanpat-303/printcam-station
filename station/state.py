@@ -24,8 +24,21 @@ class State:
     status_retry: float = 0
     camera_failures: int = 0
     status_failures: int = 0
+    print_generation: int = 0
 
     def update(self, events):
+        if current := events.get("job"):
+            previous = self.job
+            if (
+                not previous
+                or previous.server_file != current.server_file
+                or (
+                    previous.elapsed is not None
+                    and current.elapsed is not None
+                    and previous.elapsed > current.elapsed + 5
+                )
+            ):
+                self.print_generation += 1
         for k in (
             "picture",
             "job",

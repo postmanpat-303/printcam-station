@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QProgressBar
 
 from .devices import expected_video
 from .diagnostics import advice, checks, duration, eta, sanitized_report, temp
+from .livefile import selection
 from .trends import Trends
 from .widgets import CutLabel, Dialog, badge, button, col, glyph, label, panel, row
 
@@ -36,6 +37,14 @@ class Details(Dialog):
         self.pct = label("", 15, True, "accent", mono=True)
         job = row()
         job.addWidget(self.filename, 1)
+        self.slice = button(
+            "Load G-code",
+            lambda: self.take("slice"),
+            "small",
+            "layers",
+            "Read this print from the local server for a layer preview. Up to 128 MiB, in memory only.",
+        )
+        job.addWidget(self.slice)
         job.addWidget(self.pct)
         summary.addLayout(job)
         self.progress = QProgressBar()
@@ -132,6 +141,10 @@ class Details(Dialog):
         state = self.state
         d = state.d
         job = state.recent_job(now)
+        self.selected = (
+            None if self.demo or self.owner.offline or d.uid in self.owner.moves else selection(state, now)
+        )
+        self.slice.setVisible(self.selected is not None)
         channels = checks(state, now)
         for (status, note), item in zip(self.rows, channels, strict=True):
             if status.text() != item.status:

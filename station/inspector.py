@@ -9,6 +9,7 @@ from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QFileDialog, QProgressBar, QSlider, QSpinBox
 
+from . import livefile
 from .gcode import Report, clock_text, inspect_file
 from .pathview import Traces
 from .printfile import Document, supported
@@ -61,11 +62,13 @@ class Inspector(QDialog):
         self.report = None
         self.match = None
         self.filename = None
+        self.remote = None
         self.by_number = {}
         main = col(self, gap=9, margin=18)
         head = row(gap=10)
         head.addWidget(label("G-code", 21, True))
-        head.addWidget(label("LOCAL FILE", 11, True, "accent", mono=True))
+        self.origin = label("LOCAL FILE", 11, True, "accent", mono=True)
+        head.addWidget(self.origin)
         head.addStretch()
         self.plates = QComboBox()
         self.plates.setAccessibleName("Sliced plate")
@@ -192,6 +195,7 @@ class Inspector(QDialog):
 
     def stop(self):
         self.profile.hide()
+        self.remote = None
         if self.cancel:
             self.cancel.set()
         self.timer.stop()
@@ -235,15 +239,42 @@ class Inspector(QDialog):
             self.open_file(self.filename, plate)
 
     def open_file(self, path, plate=None):
-        self.stop()
+        self.prepare(Path(path).name, plate)
         self.filename = path
+        self.origin.setText("LOCAL FILE")
+        self.origin.setToolTip("")
+        self.details.setText("Reading slicer metadata and extrusion moves…")
+        self.notes.setText("Local preview only. Nothing is sent to a printer.")
+        threading.Thread(
+            target=read_task,
+            args=(path, self.out, self.cancel, plate),
+            name="Local slicer preview",
+            daemon=True,
+        ).start()
+
+    def open_current(self, pick, device, key):
+        self.prepare(pick.name)
+        self.remote = pick
+        self.origin.setText("PRINT SERVER")
+        self.origin.setToolTip("Loaded from " + device.name)
+        self.details.setText("Reading the current print from " + device.name + "…")
+        self.notes.setText("Read-only preview in memory. No file is saved.")
+        self.progress.setRange(0, 0)
+        threading.Thread(
+            target=livefile.read_task,
+            args=(device, key, pick, self.out, self.cancel),
+            name="Local print server preview",
+            daemon=True,
+        ).start()
+
+    def prepare(self, name, plate=None):
+        self.stop()
+        self.filename = None
         if plate is None:
             self.plates.hide()
             self.plates.clear()
         self.abort.show()
-        self.name.setText(Path(path).name)
-        self.details.setText("Reading slicer metadata and extrusion moves…")
-        self.notes.setText("Local preview only. Nothing is sent to a printer.")
+        self.name.setText(name)
         self.view.display(empty="Reading G-code…")
         self.view.bed = None
         self.mark.setText("")
@@ -252,6 +283,7 @@ class Inspector(QDialog):
         self.match = None
         self.follow.setChecked(False)
         self.follow.hide()
+        self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.show()
         for w in self.slider, self.prev, self.nxt, self.play, self.position:
@@ -259,18 +291,24 @@ class Inspector(QDialog):
         self.cancel = threading.Event()
         self.out = queue.SimpleQueue()
         self.timer.start(85)
-        threading.Thread(
-            target=read_task,
-            args=(path, self.out, self.cancel, plate),
-            name="Local slicer preview",
-            daemon=True,
-        ).start()
+
+    def same_job(self):
+        if not self.remote or self.owner.demo or self.remote.uid in self.owner.moves:
+            return False
+        state = self.owner.states.get(self.remote.uid)
+        return livefile.selection(state, time.monotonic()) == self.remote
 
     def tick(self):
         if self.out:
+            if self.remote and not self.same_job():
+                self.cancel_read()
+                self.view.display(empty="The print changed or stopped reporting. Check Printer details.")
+                return
             while not self.out.empty():
                 item = self.out.get()
                 if isinstance(item, int):
+                    if not self.progress.maximum():
+                        self.progress.setRange(0, 100)
                     self.progress.setValue(item)
                     continue
                 if isinstance(item, Document):
@@ -401,6 +439,14 @@ class Inspector(QDialog):
 
     def find_match(self):
         r = self.report
+        if self.remote and not self.same_job():
+            self.match = None
+            self.follow.setChecked(False)
+            self.follow.hide()
+            self.origin.setText("STATIC VIEW")
+            return
+        if self.remote:
+            self.origin.setText("PRINT SERVER")
         if r.inferred or (r.document and r.document.plates):
             # A project filename does not identify a particular sliced plate.
             self.match = None
@@ -408,29 +454,40 @@ class Inspector(QDialog):
             return
         matches = []
         for state in self.owner.states.values():
+            if self.remote and self.remote.uid != state.d.uid:
+                continue
             job = state.recent_job(time.monotonic())
             if (
                 job
                 and job.name == r.filename
-                and job.layer in self.by_number
                 and (not job.layers or job.layers == r.layer_count)
                 and job.state in {"Printing", "Paused", "Complete"}
             ):
-                matches.append((state.d, job))
+                layer = job.layer
+                derived = not layer and self.remote is not None
+                if derived:
+                    layer = livefile.layer_at_position(r, job)
+                if layer in self.by_number:
+                    matches.append((state.d, layer, derived))
         current = matches[0] if len(matches) == 1 else None
         if not current or not self.match or current[0].uid != self.match[0].uid:
             self.follow.setChecked(False)
         self.match = current
         self.follow.setVisible(bool(current))
         if current:
-            d, job = current
-            self.follow.setText(f"Follow {d.name[:16]} · {job.layer}")
+            d, layer, derived = current
+            self.follow.setText(f"Follow {d.name[:16]} · {'~' if derived else ''}{layer}")
+            self.follow.setToolTip(
+                "Approximate layer from the server’s file position. Buffered moves can print later."
+                if derived
+                else "Match by filename and layer number. Check it is the same slice before following."
+            )
             self.follow_now()
 
     def follow_now(self):
         if self.match and self.follow.isChecked():
             self.set_playing(False)
-            self.slider.setValue(self.by_number[self.match[1].layer])
+            self.slider.setValue(self.by_number[self.match[1]])
 
     def render_layer(self, index):
         if not self.report:

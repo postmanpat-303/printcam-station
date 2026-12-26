@@ -2,7 +2,9 @@
 
 import math
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+
+from .printfile import printer_path
 
 
 def number(n, scale=1, ceiling=None):
@@ -23,6 +25,14 @@ def file_name(s):
     return re.sub(
         r"[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]", "", s.replace("\\", "/").rsplit("/", 1)[-1]
     )[:160]
+
+
+def byte_count(value):
+    if type(value) is int and 0 <= value <= 10**12:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,12}", value):
+        return int(value)
+    return None
 
 
 def normalize(state):
@@ -83,6 +93,10 @@ class Job:
     speed_factor: float | None = None
     flow_factor: float | None = None
     filament_mm: float | None = None
+    # Session only. Never copy a printer's folder layout to logs or diagnostics.
+    server_file: str = field(default="", repr=False)
+    file_size: int | None = None
+    file_position: int | None = None
 
     @property
     def duration(self):
@@ -176,12 +190,16 @@ def moon(body, metadata=None):
         speed_factor=number(_read(s.get("gcode_move"), "speed_factor"), 100, 10000),
         flow_factor=number(_read(s.get("gcode_move"), "extrude_factor"), 100, 10000),
         filament_mm=filament,
+        server_file=printer_path(p.get("filename")) if state.state in ("Printing", "Paused") else "",
+        file_size=byte_count(_read(s.get("virtual_sdcard"), "file_size")) if state.name else None,
+        file_position=byte_count(_read(s.get("virtual_sdcard"), "file_position")) if state.name else None,
     )
 
 
 def octo(data, temperatures=None):
     """Keep live print progress even if the separate temperature endpoint is disabled."""
     progress = data.get("progress") or {}
+    entry = (data.get("job") or {}).get("file") or {}
     temps = temperatures if isinstance(temperatures, dict) else {}
 
     def actual(name):
@@ -191,7 +209,7 @@ def octo(data, temperatures=None):
     state = job(
         data["state"],
         progress.get("completion"),
-        ((data.get("job") or {}).get("file") or {}).get("name"),
+        entry.get("name"),
         nozzle=actual("tool0"),
         bed=actual("bed"),
         seconds=progress.get("printTimeLeft"),
@@ -209,6 +227,11 @@ def octo(data, temperatures=None):
         nozzle_target=number(_read(temps.get("tool0"), "target"), ceiling=1000),
         bed_target=number(_read(temps.get("bed"), "target"), ceiling=600),
         heaters=heaters(temps, False),
+        server_file=printer_path(entry.get("path"))
+        if state.state in ("Printing", "Paused") and entry.get("origin") == "local"
+        else "",
+        file_size=byte_count(entry.get("size")) if state.name else None,
+        file_position=byte_count(progress.get("filepos")) if state.name else None,
     )
 
 

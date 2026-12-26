@@ -62,6 +62,7 @@ class Layer:
     partial: bool = False
     tools: bytearray = field(default_factory=bytearray)
     arcs: int = 0
+    marker_end: int = 0
 
 
 @dataclass
@@ -100,6 +101,7 @@ class Report:
 class Parser:
     def __init__(self, name):
         self.report = Report(name)
+        self.byte_position = 0
         self.tool = None
         self.layer = None
         self.pct = self.left = None
@@ -129,7 +131,7 @@ class Parser:
             return
         if len(r.layers) >= MAX_LAYERS:
             raise ValueError("Too many layer markers for a local preview.")
-        layer = Layer(number, self.pct, self.left, self.tool)
+        layer = Layer(number, self.pct, self.left, self.tool, marker_end=self.byte_position)
         r.layers.append(layer)
         self.layer = layer
         self.mark_source = source
@@ -375,13 +377,18 @@ def inspect_file(path, cancelled=lambda: False, progress=None, *, plate=None, ca
     """Scan once on a worker. Open only the selected plate in a project."""
     if cancelled():
         raise InterruptedError()
-    parser = Parser(file_name(Path(path).name))
     with source(path, plate) as (stream, info):
-        parser.report.document = info
         if catalog:
             catalog(info)
-        for text in lines(stream, info, cancelled, progress):
-            parser.line(text)
+        return inspect_stream(Path(path).name, stream, info, cancelled, progress)
+
+
+def inspect_stream(name, stream, info, cancelled, progress):
+    """Share the same passive, bounded parser with explicit live job previews."""
+    parser = Parser(file_name(name))
+    parser.report.document = info
+    for parser.byte_position, text in lines(stream, info, cancelled, progress):
+        parser.line(text)
     if cancelled():
         raise InterruptedError()
     return parser.result()

@@ -8,7 +8,7 @@ from . import telemetry as tm
 from .transport import AccessRequired, Unsupported
 
 OBJECTS = (
-    "/printer/objects/query?print_stats&virtual_sdcard=progress&display_status=progress"
+    "/printer/objects/query?print_stats&virtual_sdcard=progress,file_position,file_size&display_status=progress"
     "&heater_bed=temperature,target&toolhead=extruder&fan=speed&gcode_move=speed_factor,extrude_factor"
 )
 TOOL = re.compile(r"extruder(?:[1-9]\d?)?")

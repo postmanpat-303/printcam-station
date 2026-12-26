@@ -39,6 +39,20 @@ def supported(path):
     return not name.startswith(("\\\\", "//")) and name.casefold().endswith(EXTENSIONS)
 
 
+def printer_path(value):
+    """Only plain files below a print server's G-code root, never URLs or encoded paths."""
+    if not isinstance(value, str) or not 1 <= len(value) <= 512 or not value.lower().endswith(PLAIN):
+        return ""
+    if not value.isprintable() or any(ch in value for ch in "\\:?#%|<>"):
+        return ""
+    parts = value.split("/")
+    if len(parts) > 24 or any(
+        not part or part != part.strip() or part.startswith(".") or part.endswith(".") for part in parts
+    ):
+        return ""
+    return value
+
+
 class _BoundedZipInput:
     """ZipFile reads the entire central directory in one go. Cap that allocation."""
 
@@ -151,6 +165,6 @@ def lines(stream, info, cancelled, progress):
             if current > last:
                 progress(current)
                 last = current
-        yield raw.decode("utf-8", "replace").lstrip("\ufeff \t")
+        yield count, raw.decode("utf-8", "replace").lstrip("\ufeff \t")
     if info.selected is not None and count != info.size:
         raise ValueError("This plate is incomplete. Export it again.")
