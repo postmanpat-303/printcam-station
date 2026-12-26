@@ -244,7 +244,7 @@ class Main(QMainWindow):
             self.preview_code,
             "quiet",
             "layers",
-            "Inspect local G-code or sliced 3MF  ·  Ctrl+O",
+            "Inspect local G-code, BGCODE or sliced 3MF  ·  Ctrl+O",
             16,
         )
         foot.addWidget(self.code_button)
@@ -400,7 +400,7 @@ class Main(QMainWindow):
         self.code_button.setToolTip(
             "Try simulated layers or open a local file"
             if self.demo
-            else "Inspect local G-code or sliced 3MF  ·  Ctrl+O"
+            else "Inspect local G-code, BGCODE or sliced 3MF  ·  Ctrl+O"
         )
         self.update_bell()
         if self.width() <= 765:

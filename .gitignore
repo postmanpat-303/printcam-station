@@ -9,6 +9,13 @@ __pycache__/
 *.jpg
 *.png
 *.gcode
+*.bgcode
+*.gcode.gz
+*.gco
+*.gc
+*.mp4
+station-v*.json
+model-facts.json
 *.3mf
 .env*
 devices.json

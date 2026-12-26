@@ -148,7 +148,9 @@ def sliced_model(value, library):
     if (
         not valid_query(value)
         or len(value) > 64
-        or value.casefold().endswith((".gcode", ".gc", ".gco", ".3mf", ".stl", ".gz", ".ini", ".json"))
+        or value.casefold().endswith(
+            (".gcode", ".gc", ".gco", ".3mf", ".bgcode", ".stl", ".gz", ".ini", ".json")
+        )
     ):
         return ""
     known = library.known(value)

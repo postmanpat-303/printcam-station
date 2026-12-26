@@ -126,7 +126,14 @@ class ArchiveTests(unittest.TestCase):
         self.assertRaisesRegex(ValueError, "incomplete", inspect_file, path)
 
     def test_local_file_suffixes_and_explicit_rejections(self):
-        for s in ("sample.gc.gz", "test.gcode.3mf", "part.3MF", "part.GCO", "part.GCODE.GZ"):
+        for s in (
+            "sample.gc.gz",
+            "test.gcode.3mf",
+            "part.3MF",
+            "part.GCO",
+            "part.GCODE.GZ",
+            "sample.bgcode",
+        ):
             self.assertTrue(supported(s))
-        for s in ("pkg.zip", "unknown.gz", "sample.bgcode", r"\\server\part.3mf", "//server/part.gc"):
+        for s in ("pkg.zip", "unknown.gz", "sample.bgcode.gz", r"\\server\part.3mf", "//server/part.gc"):
             self.assertFalse(supported(s))

@@ -15,6 +15,7 @@ from PySide6.QtTest import QTest
 
 from station.app import Main, application
 from station.inspector import Inspector, dropped
+from tests.test_bgcode import PACKED, fixture
 from tests.test_capture import D, sample
 from tests.test_printfile import G1, G2, project
 
@@ -59,6 +60,23 @@ class InspectorTests(unittest.TestCase):
             self.v.open_file(self.file)
             self.assertFalse(self.v.profile.isVisible())
             self.finish()
+
+    def test_binary_gcode_from_prusa_is_local_and_can_suggest_a_profile(self):
+        path = self.root / "sample.bgcode"
+        path.write_bytes(fixture(PACKED, codec=3, enc=2))
+        data = QMimeData()
+        data.setUrls([QUrl.fromLocalFile(str(path))])
+        self.assertEqual(Path(dropped(data)), path)
+        with patch.object(self.w, "offline", False), patch.object(self.w, "find_model") as find:
+            self.v.open_file(path)
+            self.finish()
+            self.assertTrue(self.v.report.document.binary)
+            self.assertFalse(self.v.view.path.isEmpty())
+            self.assertTrue(self.v.plates.isHidden())
+            self.assertTrue(self.v.profile.isVisible())
+            find.assert_not_called()
+            self.v.profile.click()
+            find.assert_called_once_with("Prusa MK4S", from_slice=True)
 
     def test_select_switch_invalid_and_recover_within_project(self):
         self.v.open_file(self.file)

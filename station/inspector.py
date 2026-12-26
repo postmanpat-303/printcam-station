@@ -22,7 +22,7 @@ def choose_file(parent):
         parent,
         "Inspect a local print file",
         "",
-        "Sliced print files (*.gcode *.gc *.gco *.3mf *.gcode.gz *.gc.gz *.gco.gz);;Sliced projects (*.3mf);;G-code (*.gcode *.gc *.gco *.gcode.gz *.gc.gz *.gco.gz)",
+        "Sliced print files (*.gcode *.gc *.gco *.3mf *.bgcode *.gcode.gz *.gc.gz *.gco.gz);;Sliced projects (*.3mf);;Prusa binary G-code (*.bgcode);;G-code (*.gcode *.gc *.gco *.gcode.gz *.gc.gz *.gco.gz)",
     )[0]
 
 
@@ -227,6 +227,8 @@ class Inspector(QDialog):
         self.view.display(empty="Choose another file or plate to continue")
 
     def show_catalog(self, info):
+        if info.binary:
+            self.origin.setText("LOCAL BGCODE")
         self.plates.clear()
         for plate in info.plates:
             self.plates.addItem(f"Plate {plate}", plate)

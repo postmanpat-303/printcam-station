@@ -16,14 +16,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PLAIN = (".gcode", ".gco", ".gc")
-EXTENSIONS = (*PLAIN, ".3mf", *(ext + ".gz" for ext in PLAIN))
+EXTENSIONS = (*PLAIN, ".3mf", ".bgcode", *(ext + ".gz" for ext in PLAIN))
 MAX_BYTES = 512 * 1024 * 1024
 MAX_LINE = 65_536
 MAX_MEMBERS = 4096
 MAX_PLATES = 128
 MAX_DIRECTORY = 2 * 1024 * 1024
 PLATE = re.compile(r"Metadata/plate_([1-9]\d{0,3})\.gcode", re.ASCII | re.I)
-TEXT_FILE = "Choose local text G-code, G-code.gz or a sliced .3mf."
+TEXT_FILE = "Choose local text G-code, G-code.gz, Prusa .bgcode or a sliced .3mf."
 SIZE_ERROR = "Choose a non-empty file and plate up to 512 MiB each."
 
 
@@ -32,6 +32,7 @@ class Document:
     size: int
     plates: tuple[int, ...] = ()
     selected: int | None = None
+    binary: bool = False
 
 
 def supported(path):
@@ -135,7 +136,7 @@ def source(path, plate=None):
                 ):
                     yield stream, Document(max(1, min(hint, MAX_BYTES)))
             else:
-                yield file, Document(size)
+                yield file, Document(size, binary=path.suffix.casefold() == ".bgcode")
     except (
         zipfile.BadZipFile,
         zipfile.LargeZipFile,
@@ -150,8 +151,13 @@ def source(path, plate=None):
 
 
 def lines(stream, info, cancelled, progress):
+    if info.binary:
+        from .bgcode import binary_lines
+
+        yield from binary_lines(stream, info.size, cancelled, progress, MAX_BYTES, MAX_LINE)
+        return
     if stream.peek(4)[:4] in (b"GCDE", b"PK\x03\x04"):
-        raise ValueError("Binary G-code and nested archives cannot be previewed. " + TEXT_FILE)
+        raise ValueError("Binary or nested data in a text slice. " + TEXT_FILE)
     count = 0
     last = -1
     while raw := stream.readline(MAX_LINE + 1):

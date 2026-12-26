@@ -44,7 +44,7 @@ def main():
         from PIL import Image
         from PySide6.QtGui import QFontMetrics
 
-        from station import __version__, bambu, demo, kobra, rtsp
+        from station import __version__, bambu, bgcode, demo, kobra, rtsp
         from station.capture import Movie
         from station.catalog import MODEL_COUNT
         from station.center import ActivityCenter
@@ -75,6 +75,9 @@ def main():
         ):
             raise RuntimeError("Incomplete package")
         av.CodecContext.create("h264", "r")
+        # Two packed coordinate pairs, read solely as text in memory.
+        if bgcode.meatpack(b"\xff\xff\xfb\x1d\x4e\x6fY\x0c", lambda: False) != b"G1X4Y6\n":
+            raise RuntimeError("The binary G-code reader could not decode a sample")
         # Check both MP4 encoding and playback inside the distributed binary.
         with io.BytesIO() as data:
             movie = Movie(data, 24)
@@ -147,7 +150,7 @@ def main():
         window.close()
         report(
             f"PASS PrintCam Station {__version__} / {MODEL_COUNT} models / {len(THEMES)} themes / "
-            "4 demo cameras / Mini wall / MP4 / Layer follow"
+            "4 demo cameras / Mini wall / MP4 / BGCODE / Layer follow"
         )
         return 0
     except Exception:

@@ -65,6 +65,7 @@ def layer_at_position(report, job):
         or not report.layers
         or not report.document
         or report.document.plates
+        or report.document.binary
         or report.document.size != job.file_size
         or not job.file_size
         or job.file_position is None
