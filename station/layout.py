@@ -146,7 +146,9 @@ class Shortcuts(Dialog):
             contents.addWidget(label(title, 15, True))
             for key, action in shortcuts:
                 line = row()
-                text = QKeySequence(key).toString(QKeySequence.NativeText) if "+" in key else key
+                text = (
+                    QKeySequence(key).toString(QKeySequence.NativeText) if key.startswith("Ctrl+") else key
+                )
                 shortcut = label(text, 13, True, "accent", mono=True)
                 shortcut.setFixedWidth(126)
                 line.addWidget(shortcut)

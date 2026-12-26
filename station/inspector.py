@@ -63,6 +63,7 @@ class Inspector(QDialog):
         self.match = None
         self.filename = None
         self.remote = None
+        self.example = None
         self.by_number = {}
         main = col(self, gap=9, margin=18)
         head = row(gap=10)
@@ -196,6 +197,10 @@ class Inspector(QDialog):
     def stop(self):
         self.profile.hide()
         self.remote = None
+        self.example = None
+        self.match = None
+        self.follow.setChecked(False)
+        self.follow.hide()
         if self.cancel:
             self.cancel.set()
         self.timer.stop()
@@ -235,8 +240,35 @@ class Inspector(QDialog):
 
     def select_plate(self, index):
         plate = self.plates.itemData(index)
-        if self.filename and plate is not None:
+        if self.example is not None:
+            self.open_demo(index)
+        elif self.filename and plate is not None:
             self.open_file(self.filename, plate)
+
+    def open_demo(self, index):
+        from . import examples
+
+        if not self.owner.demo or not 0 <= index < len(self.owner.samples):
+            return
+        self.prepare(examples.NAMES[index])
+        self.out = self.cancel = None
+        self.abort.hide()
+        self.progress.hide()
+        self.example = index
+        self.origin.setText("DEMO")
+        self.origin.setToolTip("Illustrative shapes, with no printer or print file access")
+        self.palette_mode.setItemText(1, "Demo colours")
+        self.palette_mode.setToolTip("Use the colours of the simulated prints")
+        self.plates.setAccessibleName("Simulated print")
+        self.plates.setToolTip("Switch between demo prints")
+        self.plates.addItems(examples.NAMES)
+        self.plates.setCurrentIndex(index)
+        self.plates.show()
+        self.display(examples.report(index, self.owner.samples[index].job))
+        self.palette_mode.setCurrentIndex(1)
+        self.find_match()
+        self.follow.setChecked(self.match is not None)
+        self.follow_now()
 
     def open_file(self, path, plate=None):
         self.prepare(Path(path).name, plate)
@@ -269,6 +301,9 @@ class Inspector(QDialog):
 
     def prepare(self, name, plate=None):
         self.stop()
+        self.palette_mode.setItemText(1, "Slicer colours")
+        self.palette_mode.setToolTip("Slicer colours come from the file. The physical spools can differ.")
+        self.plates.setAccessibleName("Sliced plate")
         self.filename = None
         if plate is None:
             self.plates.hide()
@@ -280,9 +315,6 @@ class Inspector(QDialog):
         self.mark.setText("")
         for v in self.stats:
             v.setText("—")
-        self.match = None
-        self.follow.setChecked(False)
-        self.follow.hide()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.show()
@@ -453,7 +485,11 @@ class Inspector(QDialog):
             self.follow.hide()
             return
         matches = []
-        for state in self.owner.states.values():
+        if self.example is not None:
+            candidates = self.owner.samples[self.example : self.example + 1]
+        else:
+            candidates = () if self.owner.demo else self.owner.states.values()
+        for state in candidates:
             if self.remote and self.remote.uid != state.d.uid:
                 continue
             job = state.recent_job(time.monotonic())
@@ -477,6 +513,10 @@ class Inspector(QDialog):
         if current:
             d, layer, derived = current
             self.follow.setText(f"Follow {d.name[:16]} · {'~' if derived else ''}{layer}")
+            if self.example is not None:
+                self.follow.setToolTip("Follow this simulated layer as the demo runs")
+                self.follow_now()
+                return
             self.follow.setToolTip(
                 "Approximate layer from the server’s file position. Buffered moves can print later."
                 if derived
@@ -503,6 +543,12 @@ class Inspector(QDialog):
         self.position.setValue(index + 1)
         self.position.blockSignals(False)
         layer = layers[index]
+        if self.example is not None:
+            from . import examples
+
+            examples.draw(self.report, self.example, index)
+            if self.context.isChecked() and index:
+                examples.draw(self.report, self.example, index - 1)
         self.view.mode = self.palette_mode.currentData()
         self.view.only = self.tool.currentData()
         bits = [f"Estimated layer {layer.number}" if self.report.inferred else f"Layer {layer.number}"]
@@ -530,6 +576,11 @@ class Inspector(QDialog):
             hint = "Colours come from the slice. Actual spools may differ."
         if self.report.inferred:
             hint = "No layer markers. Groups are estimated from extrusion height. Live follow is off."
+        if self.example is not None:
+            self.notes.setText(
+                "Simulated layers. Drag the slider or press Play to see the shape change. Open file to inspect your own slice."
+            )
+            return
         self.notes.setText(
             ("Partial preview. " if layer.partial else "")
             + hint

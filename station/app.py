@@ -240,7 +240,12 @@ class Main(QMainWindow):
         foot.addWidget(self.count)
         foot.addWidget(self.info, 1)
         self.code_button = button(
-            "G-code", self.open_code, "quiet", "layers", "Inspect local G-code or sliced 3MF  ·  Ctrl+O", 16
+            "G-code",
+            self.preview_code,
+            "quiet",
+            "layers",
+            "Inspect local G-code or sliced 3MF  ·  Ctrl+O",
+            16,
         )
         foot.addWidget(self.code_button)
         self.demo_button = button(
@@ -392,6 +397,11 @@ class Main(QMainWindow):
         self.find.setText("Discovery" if self.width() > 765 else "")
         self.name.setVisible(not self.media.live or self.width() >= 840)
         self.code_button.setText("G-code" if self.width() > 900 else "")
+        self.code_button.setToolTip(
+            "Try simulated layers or open a local file"
+            if self.demo
+            else "Inspect local G-code or sliced 3MF  ·  Ctrl+O"
+        )
         self.update_bell()
         if self.width() <= 765:
             self.find.setFixedWidth(43)
@@ -502,7 +512,7 @@ class Main(QMainWindow):
     def toggle_demo(self):
         if self.mini:
             self.mini.close()
-        if self.inspector and self.inspector.remote:
+        if self.inspector:
             self.inspector.close()
         if self.offline and self.demo:
             self.close()
@@ -667,6 +677,8 @@ class Main(QMainWindow):
             return
         dlg = Details(self, uid)
         self.open_dialog(dlg)
+        if self.demo and dlg.target == "slice":
+            self.preview_code(uid)
         if not self.demo and uid in self.states:
             if dlg.target == "edit":
                 self.edit(uid)
@@ -733,6 +745,19 @@ class Main(QMainWindow):
         self.activity.forget(uid)
         self.desktop.pending.remove(uid)
         self.sightings.pop(uid, None)
+
+    def preview_code(self, uid=""):
+        from .inspector import Inspector
+
+        if not self.demo:
+            self.open_code()
+            return
+        index = next((i for i, s in enumerate(self.samples) if s.d.uid == (uid or self.zoom)), 0)
+        if not self.inspector:
+            self.inspector = Inspector(self)
+        self.inspector.open_demo(index)
+        self.inspector.show()
+        self.inspector.raise_()
 
     def open_current(self, pick):
         from .inspector import Inspector

@@ -144,7 +144,11 @@ class Details(Dialog):
         self.selected = (
             None if self.demo or self.owner.offline or d.uid in self.owner.moves else selection(state, now)
         )
-        self.slice.setVisible(self.selected is not None)
+        self.slice.setVisible(self.demo or self.selected is not None)
+        if self.demo:
+            self.slice.setText("Demo layers")
+            self.slice.setAccessibleName("View simulated layers")
+            self.slice.setToolTip("Try the layer viewer without opening a file")
         channels = checks(state, now)
         for (status, note), item in zip(self.rows, channels, strict=True):
             if status.text() != item.status:
