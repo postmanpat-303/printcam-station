@@ -6,12 +6,13 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QFileDialog, QProgressBar, QSlider, QWidget
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QFileDialog, QProgressBar, QSlider, QSpinBox
 
 from .gcode import Report, clock_text, inspect_file
+from .pathview import Traces
 from .printfile import Document, supported
-from .widgets import CutLabel, button, col, font, label, panel, recolor, row
+from .widgets import CutLabel, button, col, glyph, label, panel, recolor, row
 
 
 def choose_file(parent):
@@ -47,62 +48,6 @@ def read_task(filename, out, stop, plate=None):
         out.put(result)
 
 
-class Traces(QWidget):
-    def __init__(self, owner):
-        super().__init__()
-        self.owner = owner
-        self.path = QPainterPath()
-        self.bed = None
-        self.setMinimumSize(250, 110)
-        self.setAccessibleName("Top view of XY extrusion moves")
-        self.empty = "Reading G-code…"
-
-    def display(self, layer=None, empty="No straight extrusion moves in this layer"):
-        self.empty = empty
-        self.path = QPainterPath()
-        if layer:
-            points = layer.traces
-            for i in range(0, len(points), 4):
-                self.path.moveTo(points[i], -points[i + 1])
-                self.path.lineTo(points[i + 2], -points[i + 3])
-        self.update()
-
-    def paintEvent(self, event):
-        t = self.owner.theme
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect())
-        w, h = self.width(), self.height()
-        clip = QPainterPath()
-        clip.addRoundedRect(r, 11, 11)
-        p.setClipPath(clip)
-        p.fillPath(clip, QColor(t.well))
-        p.setPen(QPen(QColor(t.line), 0.65))
-        for x in range(w // 2 % 24, w, 24):
-            p.drawLine(x, 0, x, h)
-        for y in range(h // 2 % 24, h, 24):
-            p.drawLine(0, y, w, y)
-        if self.path.isEmpty():
-            p.setPen(QColor(t.muted))
-            p.setFont(font(14, True))
-            p.drawText(
-                r.adjusted(20, 10, -20, -10),
-                Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
-                self.empty,
-            )
-        else:
-            box = self.bed or self.path.boundingRect()
-            a = min((w - 50) / max(box.width(), 1), (h - 48) / max(box.height(), 1))
-            p.translate(w / 2, h / 2)
-            p.scale(a, a)
-            p.translate(-box.center())
-            pen = QPen(QColor(t.accent), max(0.8 / a, min(0.31, 3.8 / a)))
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            p.setPen(pen)
-            p.drawPath(self.path)
-        p.end()
-
-
 class Inspector(QDialog):
     def __init__(self, owner):
         super().__init__(owner)
@@ -116,7 +61,7 @@ class Inspector(QDialog):
         self.match = None
         self.filename = None
         self.by_number = {}
-        main = col(self, gap=11, margin=19)
+        main = col(self, gap=9, margin=18)
         head = row(gap=10)
         head.addWidget(label("G-code", 21, True))
         head.addWidget(label("LOCAL FILE", 11, True, "accent", mono=True))
@@ -147,10 +92,38 @@ class Inspector(QDialog):
             stats.addLayout(stack, 1)
         main.addWidget(summary)
         self.view = Traces(owner)
+        self.toolbar = panel("tools")
+        modes = row(self.toolbar, 7)
+        self.palette_mode = QComboBox()
+        self.palette_mode.setAccessibleName("Path colours")
+        self.palette_mode.addItem("Tool colours", "tools")
+        self.palette_mode.addItem("Slicer colours", "file")
+        self.palette_mode.addItem("Single colour", "mono")
+        self.palette_mode.setToolTip("Slicer colours come from the file. The physical spools can differ.")
+        self.tool = QComboBox()
+        self.tool.setAccessibleName("Show tool")
+        self.tool.setMaximumWidth(185)
+        self.tool.setMinimumContentsLength(8)
+        self.tool.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.context = QCheckBox("Previous layer")
+        self.context.setToolTip("Show the layer below in grey")
+        self.palette_mode.currentIndexChanged.connect(self.redraw)
+        self.tool.currentIndexChanged.connect(self.redraw)
+        self.context.toggled.connect(self.redraw)
+        modes.addWidget(self.palette_mode)
+        modes.addWidget(self.tool, 1)
+        modes.addWidget(self.context)
+        modes.addStretch()
+        modes.addWidget(button("", lambda: self.view.magnify(0.7), "icon", "smaller", "Zoom out"))
+        modes.addWidget(button("", lambda: self.view.magnify(1.45), "icon", "bigger", "Zoom in"))
+        modes.addWidget(button("", self.view.fit, "icon", "focus", "Fit the print  ·  Ctrl+0"))
+        self.toolbar.hide()
+        main.addWidget(self.toolbar)
         main.addWidget(self.view, 1)
         self.progress = QProgressBar()
         self.progress.setFixedHeight(5)
         self.progress.setTextVisible(False)
+        self.progress.hide()
         main.addWidget(self.progress)
         self.layerline = row()
         self.mark = CutLabel(14, True, "accent", True)
@@ -160,6 +133,7 @@ class Inspector(QDialog):
             "Match by filename and layer number. Check it is the same slice before following."
         )
         self.follow.clicked.connect(self.follow_now)
+        self.follow.hide()
         self.layerline.addWidget(self.follow)
         main.addLayout(self.layerline)
         controls = row(gap=9)
@@ -168,9 +142,19 @@ class Inspector(QDialog):
         self.slider.setMinimumHeight(28)
         self.prev = button("", lambda: self.shift(-1), "icon", "left", "Previous layer")
         self.nxt = button("", lambda: self.shift(1), "icon", "right", "Next layer")
+        self.anim = QTimer(self)
+        self.anim.setInterval(140)
+        self.anim.timeout.connect(self.advance)
+        self.play = button("", self.playback, "icon", "play", "Play layers")
+        self.position = QSpinBox()
+        self.position.setKeyboardTracking(False)
+        self.position.setAccessibleName("Go to layer")
+        self.position.valueChanged.connect(self.go_to)
+        controls.addWidget(self.play)
         controls.addWidget(self.prev)
         controls.addWidget(self.slider, 1)
         controls.addWidget(self.nxt)
+        controls.addWidget(self.position)
         main.addLayout(controls)
         self.slider.valueChanged.connect(self.render_layer)
         self.slider.actionTriggered.connect(self.manual)
@@ -178,9 +162,13 @@ class Inspector(QDialog):
         main.addWidget(self.notes)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
+        fit = QShortcut(QKeySequence("Ctrl+0"), self)
+        fit.activated.connect(self.view.fit)
+        browse_shortcut = QShortcut(QKeySequence("Ctrl+O"), self)
+        browse_shortcut.activated.connect(self.browse)
         self.next_match = 0
         area = owner.screen().availableGeometry()
-        self.resize(min(724, area.width() - 40), min(740, area.height() - 80))
+        self.resize(min(840, area.width() - 32), min(805, area.height() - 68))
         recolor(self, owner.theme)
 
     def dragEnterEvent(self, event):
@@ -202,6 +190,13 @@ class Inspector(QDialog):
         if self.cancel:
             self.cancel.set()
         self.timer.stop()
+        self.set_playing(False)
+        self.view.display()
+        self.view.bed = None
+        self.view.colours = {}
+        self.view.only = None
+        self.view.fit()
+        self.toolbar.hide()
         self.out = None
         self.report = None
         self.by_number.clear()
@@ -254,7 +249,7 @@ class Inspector(QDialog):
         self.follow.hide()
         self.progress.setValue(0)
         self.progress.show()
-        for w in self.slider, self.prev, self.nxt:
+        for w in self.slider, self.prev, self.nxt, self.play, self.position:
             w.setEnabled(False)
         self.cancel = threading.Event()
         self.out = queue.SimpleQueue()
@@ -313,12 +308,75 @@ class Inspector(QDialog):
         self.by_number = {layer.number: i for i, layer in enumerate(r.layers)}
         if len(self.by_number) != len(r.layers):
             self.by_number.clear()
+        self.toolbar.setVisible(bool(r.segments))
+        self.view.colours = r.colours
+        self.tool.blockSignals(True)
+        self.tool.clear()
+        self.tool.addItem("All tools", None)
+        active = sorted(r.tools)
+        for number in active:
+            parts = [f"T{number}"]
+            if number in r.materials:
+                parts.append(r.materials[number])
+            if number in r.weights:
+                parts.append(f"{r.weights[number]:g} g")
+            self.tool.addItem(" · ".join(parts), number)
+        self.tool.setVisible(len(active) > 1)
+        self.tool.blockSignals(False)
+        self.palette_mode.model().item(1).setEnabled(bool(r.colours))
+        if self.palette_mode.currentData() == "file" and not r.colours:
+            self.palette_mode.setCurrentIndex(0)
+        self.position.blockSignals(True)
+        self.position.setRange(1, max(1, len(r.layers)))
+        self.position.setValue(1)
+        self.position.setSuffix(f" / {len(r.layers)}")
+        self.position.blockSignals(False)
+        self.position.setEnabled(len(r.layers) > 1)
+        self.position.setToolTip("Position in the layer list")
+        self.position.setVisible(bool(r.layers))
+        self.context.setEnabled(len(r.layers) > 1)
+        self.play.setEnabled(len(r.layers) > 1)
         self.slider.setEnabled(len(r.layers) > 1)
         self.render_layer(0)
         self.next_match = 0
 
     def manual(self, *_):
+        self.set_playing(False)
         self.follow.setChecked(False)
+
+    def go_to(self, number):
+        self.manual()
+        self.slider.setValue(number - 1)
+
+    def set_playing(self, enabled):
+        if enabled:
+            self.anim.start()
+        else:
+            self.anim.stop()
+        name, description = ("pause", "Pause layer playback") if enabled else ("play", "Play layers")
+        self.play.setProperty("glyph", name)
+        self.play.setIcon(QIcon(glyph(name, self.owner.theme.text, 18)))
+        self.play.setAccessibleName(description)
+        self.play.setToolTip(description)
+
+    def playback(self):
+        if self.anim.isActive() or not self.report or len(self.report.layers) < 2:
+            self.set_playing(False)
+        else:
+            self.follow.setChecked(False)
+            if self.slider.value() >= self.slider.maximum():
+                self.slider.setValue(0)
+            self.set_playing(True)
+
+    def advance(self):
+        if not self.anim.isActive():
+            return
+        self.slider.setValue(self.slider.value() + 1)
+        if self.slider.value() == self.slider.maximum():
+            self.set_playing(False)
+
+    def redraw(self, *_):
+        self.render_layer(self.slider.value())
 
     def shift(self, step):
         self.manual()
@@ -326,7 +384,7 @@ class Inspector(QDialog):
 
     def find_match(self):
         r = self.report
-        if r.document and r.document.plates:
+        if r.inferred or (r.document and r.document.plates):
             # A project filename does not identify a particular sliced plate.
             self.match = None
             self.follow.hide()
@@ -354,6 +412,7 @@ class Inspector(QDialog):
 
     def follow_now(self):
         if self.match and self.follow.isChecked():
+            self.set_playing(False)
             self.slider.setValue(self.by_number[self.match[1].layer])
 
     def render_layer(self, index):
@@ -366,8 +425,13 @@ class Inspector(QDialog):
             self.view.display(empty="No supported layer markers in this file")
             self.mark.setText("File summary")
             return
+        self.position.blockSignals(True)
+        self.position.setValue(index + 1)
+        self.position.blockSignals(False)
         layer = layers[index]
-        bits = [f"Layer {layer.number}"]
+        self.view.mode = self.palette_mode.currentData()
+        self.view.only = self.tool.currentData()
+        bits = [f"Estimated layer {layer.number}" if self.report.inferred else f"Layer {layer.number}"]
         if layer.z is not None:
             bits.append(f"Z {layer.z:g} mm")
         if layer.pct is not None:
@@ -376,9 +440,24 @@ class Inspector(QDialog):
             bits.append(f"~{clock_text(layer.left)} left")
         self.mark.setText("   ·   ".join(bits))
         self.view.display(
-            layer, "Preview limit reached" if layer.partial else "No straight extrusion moves in this layer"
+            layer,
+            "No supported moves to show" if layer.partial else "No extrusion moves in this layer",
+            layers[index - 1] if index and self.context.isChecked() else None,
         )
+        has_tool = self.view.only is not None
+        hint = (
+            "Scroll to zoom and drag to pan. Double-click to fit."
+            if not has_tool
+            else "Showing one tool. Previous layer includes all tools."
+            if self.context.isChecked()
+            else "Showing one tool."
+        )
+        if self.view.mode == "file":
+            hint = "Colours come from the slice. Actual spools may differ."
+        if self.report.inferred:
+            hint = "No layer markers. Groups are estimated from extrusion height. Live follow is off."
         self.notes.setText(
             ("Partial preview. " if layer.partial else "")
-            + "Straight XY extrusion moves only. Estimates show the start of this layer in the file. No commands are sent."
+            + hint
+            + " XY preview only. No commands are sent."
         )

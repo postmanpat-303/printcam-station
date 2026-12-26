@@ -18,7 +18,7 @@ from pathlib import Path
 PLAIN = (".gcode", ".gco", ".gc")
 EXTENSIONS = (*PLAIN, ".3mf", *(ext + ".gz" for ext in PLAIN))
 MAX_BYTES = 512 * 1024 * 1024
-MAX_LINE = 16_384
+MAX_LINE = 65_536
 MAX_MEMBERS = 4096
 MAX_PLATES = 128
 MAX_DIRECTORY = 2 * 1024 * 1024

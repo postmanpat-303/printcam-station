@@ -132,3 +132,51 @@ class InspectorTests(unittest.TestCase):
         state.status_error = "Lost"
         self.v.find_match()
         self.assertIsNone(self.v.match)
+
+    def test_tools_layers_zoom_context_and_playback(self):
+        path = self.root / "multicolour.gcode"
+        path.write_text(
+            ";filament_colour=#112233;#992233\n;LAYER_CHANGE\nT0\nG0X0Y0\nM83\nG1X30E1\nT1\nG1Y30E1\n;LAYER_CHANGE\nG2I-15J0E2\n",
+            encoding="utf-8",
+        )
+        self.v.open_file(path)
+        self.finish()
+        self.assertTrue(self.v.toolbar.isVisible())
+        self.assertTrue(self.v.tool.isVisible())
+        self.assertEqual(self.v.tool.count(), 3)
+        self.assertEqual(sorted(self.v.view.strokes), [0, 1])
+        self.v.palette_mode.setCurrentIndex(1)
+        self.assertEqual(self.v.view.colour(0), "#112233")
+        self.v.tool.setCurrentIndex(2)
+        self.assertEqual(self.v.view.only, 1)
+        self.v.view.magnify(40)
+        self.assertEqual(self.v.view.zoom, 32)
+        self.v.context.setChecked(True)
+        self.v.play.click()
+        self.assertTrue(self.v.anim.isActive())
+        self.v.advance()
+        self.assertFalse(self.v.anim.isActive())
+        self.assertEqual(self.v.position.value(), 2)
+        self.assertTrue(self.v.view.ghost)
+        self.assertFalse(self.v.view.grab().isNull())
+        self.v.view.fit()
+        self.assertEqual(self.v.view.zoom, 1)
+        self.assertTrue(self.v.view.pan.isNull())
+        self.v.play.click()
+        self.assertEqual(self.v.position.value(), 1)
+        self.v.position.setValue(2)
+        self.assertFalse(self.v.anim.isActive())
+        self.v.close()
+        self.assertFalse(self.v.view.strokes or self.v.view.ghost)
+        self.assertIsNone(self.v.report)
+
+    def test_unmarked_file_never_suggests_unverified_live_follow(self):
+        path = self.root / "estimated.gcode"
+        path.write_text("G0X0Y0Z.2\nG1X2E1\nG0Z.4\nG1Y4E2", encoding="utf-8")
+        state = sample(time.monotonic(), layer=2)
+        state.job = replace(state.job, name=path.name, layers=2)
+        self.w.states[D.uid] = state
+        self.v.open_file(path)
+        self.finish()
+        self.assertIn("Estimated layer", self.v.mark.whole)
+        self.assertFalse(self.v.follow.isVisible())
