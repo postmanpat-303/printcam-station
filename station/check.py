@@ -10,7 +10,9 @@ from PySide6.QtWidgets import QComboBox, QWidget
 
 from .devices import expected_reports, expected_video
 from .monitor import Monitor
+from .quick import alternate, can_recognize
 from .state import State
+from .transport import Unsupported
 from .widgets import Dialog, badge, button, glyph, label, panel, row
 
 
@@ -75,15 +77,42 @@ def results(state, now, finished):
     return lines, hint, complete
 
 
+class PreviewMonitor(Monitor):
+    """Only a manual quick preview can look for a compatible alternative."""
+
+    def __init__(self, d, key, recognize):
+        super().__init__(d, key)
+        self.recognize = recognize and can_recognize(d, key)
+
+    def status(self):
+        try:
+            super().status()
+        except (Unsupported, ValueError, KeyError, TypeError, AttributeError):
+            if self.recognize and "status" not in self.active and not self.done.is_set():
+                self.recognize = False
+                match = alternate(self.d)
+                if match is not None:
+                    self.post(alternative=match)
+                    self.done.wait(2)
+                    return
+            raise
+
+
 class Check(Dialog):
-    def __init__(self, parent, device, key):
+    def __init__(self, parent, device, key, *, detect=False):
         super().__init__(parent, "Connection check", 525, 618)
         self.device = device
+        self.recognize = detect and can_recognize(device, key)
+        self.switched = False
         self.key = key
         self.worker = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
-        self.content.addWidget(label(device.name, 16, True, wrap=True))
+        self.heading = label(device.name, 16, True, wrap=True)
+        self.content.addWidget(self.heading)
+        self.service_note = label("", 13, True, "accent", True)
+        self.content.addWidget(self.service_note)
+        self.service_note.hide()
         self.photo = label("Waiting for camera", 14, False, "muted")
         self.photo.setAlignment(Qt.AlignCenter)
         self.photo.setFixedHeight(181)
@@ -131,7 +160,7 @@ class Check(Dialog):
             self.source.setItemText(0, "Automatic")
         elif self.device.camera_slot:
             self.populate()
-        self.worker = Monitor(self.device, self.key)
+        self.worker = PreviewMonitor(self.device, self.key, self.recognize)
         self.began = time.monotonic()
         self.worker.start()
         self.timer.start(140)
@@ -159,6 +188,19 @@ class Check(Dialog):
     def refresh(self):
         now = time.monotonic()
         events = self.worker.drain()
+        if self.recognize and "alternative" in events:
+            self.recognize = False
+            self.switched = True
+            self.device = events["alternative"]
+            self.heading.setText(self.device.name)
+            self.service_note.setText(
+                self.device.link.label + " answered on this address. Check the preview before connecting."
+            )
+            self.service_note.show()
+            self.angles.hide()
+            self.source.clear()
+            self.begin()
+            return
         if events.get("pin"):
             self.device = replace(self.device, pin=events["pin"])
         self.state.update(events)

@@ -53,6 +53,8 @@ class Main(QMainWindow):
         )
         self.theme = THEMES.get(self.wall.theme, DEFAULT_THEME)
         self.scan = None
+        self.scan_dialog = None
+        self.sightings = {}
         self.received = queue.Queue(maxsize=128)
         self.warnings = set()
         self.moves = {}
@@ -452,8 +454,23 @@ class Main(QMainWindow):
         self.scan.start()
 
     def discovery(self):
-        if not self.demo:
-            self.open_dialog(Scan(self))
+        if self.demo:
+            return
+        dlg = Scan(self)
+        self.scan_dialog = dlg
+        try:
+            self.open_dialog(dlg)
+        finally:
+            self.scan_dialog = None
+        if dlg.target:
+            action, uid = dlg.target
+            if action == "ip":
+                self.ip_connect()
+            elif uid in self.states:
+                if action == "edit":
+                    self.edit(uid)
+                else:
+                    self.focus_camera(uid)
 
     def ask_lookup(self):
         if self.offline or self.wall.lookup is not None:
@@ -587,6 +604,7 @@ class Main(QMainWindow):
     def reset_history(self, uid):
         self.activity.forget(uid)
         self.desktop.pending.remove(uid)
+        self.sightings.pop(uid, None)
 
     def open_code(self, path=None):
         from .inspector import Inspector, choose_file
@@ -627,6 +645,12 @@ class Main(QMainWindow):
             op, *args = dialog.result_data
             if op == "remove":
                 self.remove(args[0].uid, confirmed=True)
+            elif op == "existing":
+                uid = args[0]
+                if uid in self.states and (self.states[uid].locked or uid in self.moves):
+                    self.edit(uid)
+                else:
+                    self.focus_camera(uid)
             else:
                 self.keep(*args)
 
@@ -762,6 +786,10 @@ class Main(QMainWindow):
             event, d = self.wall.discover(found, {uid for uid, key in self.secrets.items() if key})
         except ValueError:
             return
+        if d is not None:
+            self.sightings[d.uid] = time.monotonic()
+        if event == "known" and d.uid in self.moves and d.identity and found.identity == d.identity:
+            self.moves.pop(d.uid, None)
         if event in ("added", "upgraded"):
             self.activity.record(
                 d.uid, "found" if event == "added" else "identified", time.monotonic(), datetime.now()
@@ -797,7 +825,11 @@ class Main(QMainWindow):
                         + ". Open the printer menu to review.",
                         9,
                     )
-        if not self.has_modal():
+        if not self.has_modal() or (
+            self.scan_dialog
+            and QApplication.activeModalWidget() is self.scan_dialog
+            and QApplication.activePopupWidget() is None
+        ):
             for _ in range(8):
                 try:
                     epoch, item = self.received.get_nowait()
