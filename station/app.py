@@ -28,6 +28,7 @@ from .discovery import Discovery
 from .finder import Finder, Permission
 from .klipper import PRIMARY
 from .monitor import Monitor
+from .mosaic import WallPhoto
 from .notification import Desktop
 from .recording import CaptureDialog, Recordings
 from .settings import Store
@@ -96,6 +97,7 @@ class Main(QMainWindow):
         self.shortcut("Ctrl+O", self.open_code)
         self.shortcut("Ctrl+L", self.show_activity)
         self.shortcut("Ctrl+S", self.capture_current)
+        self.shortcut("Ctrl+Shift+S", self.wall_photo)
         self.shortcut("Ctrl+R", self.discovery)
         if self.demo:
             self.samples = demo.make()
@@ -239,7 +241,7 @@ class Main(QMainWindow):
         self.back = button(
             "All cameras", lambda: self.toggle(None), "small", "grid", "Back to wall  ·  Esc"
         )
-        self.options = button("Layout", self.layout_menu, "quiet", "grid", "Choose tiles per page", 16)
+        self.options = button("Layout", self.layout_menu, "quiet", "grid", "Wall layout and photos", 16)
         self.screen_btn = button("", self.fullscreen, "icon", "expand", "Full screen  ·  F11", 18)
         for w in (self.prev, self.pager, self.nxt, self.back, self.options, self.screen_btn):
             foot.addWidget(w)
@@ -290,6 +292,9 @@ class Main(QMainWindow):
             a.setCheckable(True)
             a.setChecked(self.auto_page)
             a.triggered.connect(self.cycle)
+        if not self.demo and not self.offline:
+            m.addSeparator()
+            m.addAction(QIcon(glyph("cam", self.theme.text, 17)), "Save wall photo…", self.wall_photo)
         m.exec(self.options.mapToGlobal(QPoint(0, 0)))
         m.deleteLater()
 
@@ -583,6 +588,10 @@ class Main(QMainWindow):
                 self.reconnect(uid)
             elif dlg.target == "capture":
                 self.capture(uid)
+
+    def wall_photo(self):
+        if not self.demo and not self.offline and self.current:
+            self.open_dialog(WallPhoto(self))
 
     def capture_current(self):
         if self.demo or self.offline:

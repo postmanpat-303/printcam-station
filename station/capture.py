@@ -72,7 +72,8 @@ def output(folder, number, suffix):
     folder = Path(folder)
     if not folder.is_dir() or suffix not in (".jpg", ".mp4"):
         raise ValueError("Choose a folder for captures.")
-    stem = f"PrintCam-{number:02}-{datetime.now():%Y%m%d-%H%M%S}"
+    label = "Wall" if number is None else f"{number:02}"
+    stem = f"PrintCam-{label}-{datetime.now():%Y%m%d-%H%M%S}"
     for i in range(1000):
         name = stem + (f"-{i + 1}" if i else "") + suffix
         target = folder / name

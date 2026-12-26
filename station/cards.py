@@ -300,6 +300,8 @@ class Card(QFrame):
             actions.append(("print", "Choose model", lambda: self.owner.pick(uid)))
         if expected_video(self.state.d) and not self.owner.offline:
             actions.insert(2, ("video", "Photo and time-lapse…", self.capture))
+            if len(self.owner.current) > 1:
+                actions.insert(3, ("grid", "Save wall photo…", self.owner.wall_photo))
         if self.state.d.hint and self.state.d.adapter != "identify":
             actions.append(
                 ("search", "Model details", lambda: self.owner.find_model(self.state.d.hint, self.state.d))
