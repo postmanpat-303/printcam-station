@@ -33,6 +33,10 @@ def polling(api):
     d = api.d
     if d.adapter in {"moon", "qidi", "snap"}:
         return klipper.report(api)
+    if d.adapter == "rrf":
+        from .duet import report as duet_report
+
+        return duet_report(api)
     if d.adapter == "octo":
         report = api.json("/api/job")
         # OctoPrint splits these resources. A denied or missing optional

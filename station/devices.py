@@ -71,7 +71,7 @@ def service_location(value, adapter, default_port):
                 supplied
                 and (
                     url.scheme != "http"
-                    or adapter not in {"moon", "octo", "qidi", "snap", "prusa", "ulti", "flash"}
+                    or adapter not in {"moon", "octo", "qidi", "snap", "prusa", "ulti", "flash", "rrf"}
                 )
             )
             or url.username is not None
@@ -155,7 +155,7 @@ def expected_video(device):
     return (
         device.video
         and device.adapter not in {"mirror", "identify"}
-        and (device.adapter not in {"bambu-status", "marlin", "prusa"} or bool(device.camera))
+        and (device.adapter not in {"bambu-status", "marlin", "prusa", "rrf"} or bool(device.camera))
     )
 
 

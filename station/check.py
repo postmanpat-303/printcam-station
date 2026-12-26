@@ -66,6 +66,8 @@ def results(state, now, finished):
             hint = "Check the Moonraker address and port. Use the print server address if it runs on a separate device."
         elif d.adapter == "marlin":
             hint = "Check that your report bridge is sending plain text. You can also connect through OctoPrint."
+        elif d.adapter == "rrf":
+            hint = "Check that this is a standalone RepRapFirmware 3 controller with a public local object model. You can use Camera only if status is unavailable."
         elif picture:
             hint = "The camera works. Check the printer address, service and permissions for status."
         else:

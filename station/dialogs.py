@@ -798,13 +798,19 @@ class Edit(Dialog):
         self.url_box.setVisible(
             a != "mirror"
             and (
-                a in {"camera", "prusa", "bambu-status", "marlin"}
+                a in {"camera", "prusa", "bambu-status", "marlin", "rrf"}
                 or more
                 or bool(self.url.text())
                 or bool(self.d and self.d.camera)
             )
         )
-        self.url_label.setText("Camera URL" if a == "camera" else "Camera URL (optional override)")
+        self.url_label.setText(
+            "Camera URL"
+            if a == "camera"
+            else "Separate camera URL (optional)"
+            if a in {"prusa", "marlin", "bambu-status", "rrf"}
+            else "Camera URL (optional override)"
+        )
         self.more.setVisible(a != "mirror")
         self.more.setText(
             "Camera orientation"

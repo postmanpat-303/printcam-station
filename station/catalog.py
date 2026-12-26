@@ -130,12 +130,18 @@ ADAPTERS = {
         0,
         "Use an existing read-only TCP report stream. Enter IP:port. This reads temperature and SD progress messages without sending commands. Add a camera URL for video.",
     ),
+    "rrf": Adapter(
+        "Duet / RepRapFirmware",
+        80,
+        "Enter the address of a standalone RepRapFirmware 3 controller with an open local object model. Add a separate camera URL for video. Password-protected and SBC connections are unsupported.",
+    ),
 }
 GENERIC = {
     "Klipper / Moonraker": "moon",
     "OctoPrint": "octo",
     "Marlin report stream": "marlin",
     "PrusaLink": "prusa",
+    "Duet / RepRapFirmware": "rrf",
     "Network camera": "camera",
     "SDCP 3 printer": "sdcp",
     "Creality LAN printer": "creality",
