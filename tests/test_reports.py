@@ -54,12 +54,14 @@ class ReportsTests(unittest.TestCase):
         ]
         self.assertEqual(polling(api), tm.job("Printing", 32, nozzle=220, seconds=179))
         api.d.adapter = "octo"
+        api.thermal_due = 0
         api.json.side_effect = [
             {
                 "state": "Paused",
                 "progress": {"completion": 1.2, "printTimeLeft": 60},
                 "job": {"file": {"name": "vase.gcode"}},
-            }
+            },
+            AccessRequired("Optional temperature permission unavailable"),
         ]
         self.assertEqual(polling(api), tm.job("Paused", 1.2, "vase.gcode", seconds=60))
 

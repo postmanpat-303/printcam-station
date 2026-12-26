@@ -8,8 +8,9 @@ from dataclasses import dataclass
 
 from . import klipper
 from . import telemetry as tm
-from .devices import private
+from .devices import ROUTED, expected_video, private
 from .transport import MAX_JSON, AccessRequired, Local, Unsupported, decode, start_snap, websocket
+from .webcams import candidates
 
 
 @dataclass(frozen=True)
@@ -33,12 +34,27 @@ def polling(api):
     if d.adapter in {"moon", "qidi", "snap"}:
         return klipper.report(api)
     if d.adapter == "octo":
-        return tm.octo(api.json("/api/job"))
+        report = api.json("/api/job")
+        # OctoPrint splits these resources. A denied or missing optional
+        # temperature request must never block the next job update.
+        n = time.monotonic()
+        if n >= getattr(api, "thermal_due", 0):
+            try:
+                details = api.json("/api/printer?exclude=sd,state")
+                api.temperatures = details.get("temperature")
+                api.thermal_due = n + 5
+            except (Unsupported, AccessRequired):
+                api.temperatures = None
+                api.thermal_due = n + 300
+            except (OSError, ValueError, TypeError, AttributeError):
+                api.temperatures = None
+                api.thermal_due = n + 15
+        return tm.octo(report, getattr(api, "temperatures", None))
     if d.adapter == "prusa":
         data = api.json("/api/v1/status")
         detail = None
         if data.get("job"):
-            with suppress(Unsupported, ValueError, ConnectionError):
+            with suppress(Unsupported, AccessRequired, ValueError, OSError):
                 detail = api.json("/api/v1/job")
         return tm.prusa(data, detail)
     if d.adapter == "flash":
@@ -68,6 +84,7 @@ class Monitor:
         self.last_frame = None
         self.previous = None
         self.frame_options = None
+        self.current_slot = ""
         self.last_transform = None
         self.bambu_ready = threading.Event()
         self.fingerprint = d.pin
@@ -105,7 +122,7 @@ class Monitor:
                 self.post(status_error="Add a serial and check code for status.")
             else:
                 self.spawn("status", self.status)
-        if d.video and (d.adapter not in {"bambu-status", "prusa", "marlin"} or d.camera):
+        if expected_video(d):
             self.spawn("camera", self.video)
         elif d.video:
             self.post(camera_error="Add a camera URL for video.")
@@ -119,8 +136,10 @@ class Monitor:
 
     def supervise(self, channel, fn):
         delay = 2
+        failures = 0
         while not self.done.is_set():
             t = self.now()
+            self.post(**{channel + "_retry": 0})
             try:
                 fn()
                 if self.done.is_set():
@@ -147,16 +166,21 @@ class Monitor:
             last_ok = self.active.get(channel)
             if self.now() - t > 20 or (last_ok is not None and last_ok >= t):
                 delay = 2
+                failures = 0
             elif last_ok is not None and self.now() - last_ok < 90:
                 # Recover quickly after a brief outage, back off for long-offline devices.
                 delay = min(delay, 4)
+            failures += 1
+            self.post(**{channel + "_retry": self.now() + delay, channel + "_failures": failures})
             if self.done.wait(delay):
                 return
             delay = min(45, delay * 2)
 
     def job(self, value):
         self.active["status"] = self.now()
-        self.post(job=value, updated=self.now(), status_error="", locked="")
+        self.post(
+            job=value, updated=self.now(), status_error="", locked="", status_retry=0, status_failures=0
+        )
 
     def frame(self, raw, converted=False):
         now = self.now()
@@ -172,7 +196,13 @@ class Monitor:
         self.previous = raw
         self.last_frame = Picture(jpeg, now, previous.changed if same else now, interval)
         self.active["camera"] = now
-        self.post(picture=self.last_frame, camera_error="")
+        self.post(
+            picture=self.last_frame,
+            camera_error="",
+            camera_retry=0,
+            camera_failures=0,
+            active_slot=self.current_slot,
+        )
 
     def status(self):
         a = self.d.adapter
@@ -273,23 +303,11 @@ class Monitor:
             return
         with closing(Local(d, self.key)) as api:
             snap = d.adapter == "snap" and not d.camera
-            if d.camera:
-                options = [d.camera]
-            elif snap:
-                options = [api.base + "/server/files/camera/monitor.jpg"]
-            elif d.adapter in ("moon", "qidi"):
-                base = f"http://{d.ip}"
-                fallback = base + (d.link.sample or "/webcam/?action=snapshot")
-                options = [
-                    *api.listed_cameras(),
-                    fallback,
-                    fallback.replace("action=snapshot", "action=stream"),
-                ]
-            elif d.adapter == "octo":
-                options = [api.base + d.link.sample, api.base + "/webcam/?action=stream"]
-            else:
-                options = [f"http://{d.ip}" + d.link.sample]
-            options = list(dict.fromkeys(options))
+            sources = api.cameras() if d.adapter in ROUTED and not d.camera else ()
+            options = candidates(d, api.base, sources)
+            self.post(angles=tuple((s.slot, s.name) for s in sources))
+            if not options:
+                raise Unsupported("Selected angle unavailable. Choose Automatic or another camera.")
             wake = 0
             index = 0
             while not self.done.is_set():
@@ -299,15 +317,23 @@ class Monitor:
                 try:
                     before = self.last_frame
                     # The key is only available to the fixed, known Snapmaker endpoint.
-                    self.frame_options = api.orientation(options[index])
-                    api.picture(options[index], self.frame, self.done.is_set, api=snap)
+                    url, self.current_slot = options[index]
+                    self.frame_options = api.orientation(url)
+                    api.picture(url, self.frame, self.done.is_set, api=snap)
                     if self.last_frame is before and not self.done.is_set():
                         raise Unsupported("No camera frames received.")
                 except AccessRequired:
-                    raise AccessRequired("Camera access denied. Check local video permissions.") from None
+                    # The automatic angle choices never carry credentials. A protected
+                    # feed should not hide another public view provided by the server.
+                    if d.adapter not in ROUTED or d.camera or index + 1 == len(options):
+                        raise AccessRequired(
+                            "Camera access denied. Check local video permissions."
+                        ) from None
+                    index += 1
+                    continue
                 except Exception:
                     index += 1
-                    if index == len(options):
+                    if index >= len(options):
                         raise
                     continue
                 if self.done.wait(1):

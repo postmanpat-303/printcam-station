@@ -1,5 +1,7 @@
 """Reusable widgets and themed Lucide controls."""
 
+from html import escape
+
 from PySide6.QtCore import QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -131,8 +133,12 @@ class CutLabel(QLabel):
         self.whole = ""
 
     def setText(self, text):
+        if text == self.whole:
+            return
         self.whole = text
-        self.setToolTip(text)
+        # QLabel itself uses plain text. Keep its tooltip plain even if a
+        # printer reports a filename containing markup.
+        self.setToolTip("<qt>" + escape(text) + "</qt>" if "<" in text else text)
         self.recut()
 
     def recut(self):

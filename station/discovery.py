@@ -7,7 +7,7 @@ import threading
 import time
 
 from .catalog import CODES, PROFILES, UNKNOWN
-from .devices import Found, private, token
+from .devices import Found, private, route_prefix, token
 
 SERVICES = ["_snapmaker._tcp.local.", "_moonraker._tcp.local.", "_octoprint._tcp.local."]
 SSDP = ("239.255.255.250", 1900)
@@ -117,6 +117,7 @@ def bonjour(service, name, host, port, props):
         return
     friendly = ""
     hint = ""
+    prefix = ""
     if service == SERVICES[0]:
         family = (props.get(b"machine_type") or b"").lower().strip()
         if family not in (b"snapmaker u1", b"u1"):
@@ -133,14 +134,25 @@ def bonjour(service, name, host, port, props):
         uid = (props.get(b"sn") or b"").decode("utf8", "ignore") or name
     elif service in SERVICES[1:]:
         model = "Klipper / Moonraker" if service == SERVICES[1] else "OctoPrint"
-        for field in (b"printer_model", b"machine_type", b"model", b"ty"):
+        # A reverse proxy can serve several printer instances at one IP and port.
+        raw = props.get(b"route_prefix" if service == SERVICES[1] else b"path") or b""
+        try:
+            path = raw.decode("ascii") if isinstance(raw, bytes) else raw
+            prefix = route_prefix(path, PROFILES[model].adapter)
+        except ValueError:
+            return
+        # OctoPrint's "model" TXT property describes its host computer.
+        fields = (b"printer_model", b"machine_type")
+        if service == SERVICES[1]:
+            fields += (b"model", b"ty")
+        for field in fields:
             hint = hint_text(props.get(field))
             if hint:
                 break
         uid = (props.get(b"uuid") or b"").decode("utf8", "ignore") or name
     else:
         return
-    return Found(model, host, port, token(PROFILES[model].adapter, uid), friendly, hint)
+    return Found(model, host, port, token(PROFILES[model].adapter, uid), friendly, hint, prefix)
 
 
 class Discovery:

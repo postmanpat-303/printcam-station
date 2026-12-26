@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from . import COFFEE, REPO, SITE, __version__, mirror
 from .catalog import ADAPTERS, GENERIC, MODEL_COUNT, PROFILES, matches
-from .devices import Device, service_address
+from .devices import ROUTED, Device, service_location
 from .themes import DEFAULT_THEME, THEMES
 from .widgets import Dialog, badge, button, col, glyph, icon_mark, label, link, panel, row
 
@@ -376,7 +376,9 @@ class Edit(Dialog):
         mode.setVisible(self.method.count() > 1)
         self.hint = label("", 13, False, "muted", True)
         self.content.addWidget(self.hint)
-        self.host = QLineEdit((f"{d.ip}:{d.port}" if d.adapter == "marlin" else d.ip) if d else prefill)
+        self.host = QLineEdit(
+            (f"{d.ip}:{d.port}" if d.adapter == "marlin" else d.ip + d.prefix) if d else prefill
+        )
         self.host.setPlaceholderText("192.168.1.50")
         self.host.setMaxLength(512)
         self.host_box, self.host_label = field(self.content, "Printer address", self.host)
@@ -418,7 +420,7 @@ class Edit(Dialog):
         self.video = QCheckBox("Show camera")
         self.video.setChecked(d.video if d else True)
         self.content.addWidget(self.video)
-        self.auto_orient = QCheckBox("Use the camera orientation reported by Moonraker")
+        self.auto_orient = QCheckBox("Use the camera orientation reported by the print server")
         self.auto_orient.setChecked(not d or (d.auto_orient and not d.rotate and not d.flip))
         self.content.addWidget(self.auto_orient)
         self.turn = QComboBox()
@@ -484,7 +486,7 @@ class Edit(Dialog):
             self.title.setCurrentIndex(1)
 
     def move_ip(self):
-        self.host.setText(self.moved)
+        self.host.setText(self.moved + self.d.prefix)
         self.key.clear()
         self.key.setFocus()
 
@@ -540,13 +542,14 @@ class Edit(Dialog):
 
     def same(self):
         a = self.method.currentData()
-        return bool(
-            self.d
-            and self.d.model == self.model
-            and a == self.d.adapter
-            and self.host.text().strip() == self.d.ip
-            and (not ADAPTERS[a].port or self.port.value() == self.d.port)
-            and (a != "flash" or self.serial.text().strip() == self.d.serial)
+        if not self.d or self.d.model != self.model or a != self.d.adapter:
+            return False
+        try:
+            target = service_location(self.host.text(), a, self.port.value() if ADAPTERS[a].port else 0)
+        except ValueError:
+            return False
+        return target == (self.d.ip, self.d.port, self.d.prefix) and (
+            a != "flash" or self.serial.text().strip() == self.d.serial
         )
 
     def visibility(self):
@@ -585,7 +588,7 @@ class Edit(Dialog):
         self.more.setVisible(a != "mirror")
         self.video.setVisible(more and a not in {"camera", "mirror"})
         self.port_box.setVisible(more and spec.port > 0 and not a.startswith("bambu"))
-        use_auto = a in ("moon", "qidi") and not self.url.text().strip()
+        use_auto = a in ROUTED and not self.url.text().strip()
         self.auto_orient.setVisible(more and use_auto)
         manual = more and a != "mirror" and not (use_auto and self.auto_orient.isChecked())
         self.turn_box.setVisible(manual)
@@ -639,13 +642,14 @@ class Edit(Dialog):
             a = self.method.currentData()
             spec = ADAPTERS[a]
             port = self.port.value() if spec.port else 0
+            prefix = ""
             if a not in ("camera", "mirror"):
-                host, port = service_address(self.host.text(), a, port)
+                host, port, prefix = service_location(self.host.text(), a, port)
                 if spec.port and port != self.port.value():
                     self.port.setValue(port)
                     self.more.setChecked(True)
                 if a != "marlin":
-                    self.host.setText(host)
+                    self.host.setText(host + prefix)
             same = self.same()
             address = (
                 host if a not in ("camera", "mirror") else self.d.ip if a == "mirror" and self.d else ""
@@ -686,7 +690,7 @@ class Edit(Dialog):
                 url = "http://" + url
             source = self.title.currentData() if a == "mirror" else ""
             view_area, status_area = self.areas.get(source, ((), ()))
-            auto_orient = a in ("moon", "qidi") and not url and self.auto_orient.isChecked()
+            auto_orient = a in ROUTED and not url and self.auto_orient.isChecked()
             d = Device(
                 self.name.text().strip(),
                 self.model,
@@ -694,6 +698,8 @@ class Edit(Dialog):
                 a,
                 port,
                 camera=url,
+                prefix=prefix,
+                camera_slot=self.d.camera_slot if same and not url else "",
                 hint=self.suggested or (self.d.hint if self.d else ""),
                 source=source,
                 view_area=view_area,
@@ -701,7 +707,12 @@ class Edit(Dialog):
                 serial=serial,
                 uid=self.d.uid if self.d else uuid.uuid4().hex,
                 identity=self.d.identity
-                if self.d and (address == self.d.ip or address == self.moved)
+                if self.d
+                and (
+                    same
+                    or (address == self.moved and prefix == self.d.prefix)
+                    or (a == "mirror" and address == self.d.ip)
+                )
                 else "",
                 pin=pin,
                 confirmed=not (forget and spec.required),

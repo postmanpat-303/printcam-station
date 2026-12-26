@@ -39,11 +39,29 @@ def private(host):
         return False
 
 
-def service_address(value, adapter, default_port):
-    """Accept an address with an optional port or a pasted Fluidd / Mainsail root URL."""
+ROUTED = frozenset({"moon", "qidi", "octo"})
+
+
+def route_prefix(value, adapter):
+    """Keep distinct local print services on a shared host separate."""
+    if not isinstance(value, str):
+        raise ValueError("Check the service path.")
+    if value in ("", "/"):
+        return ""
+    if (
+        adapter not in ROUTED
+        or len(value) > 112
+        or not re.fullmatch(r"(?:/[a-zA-Z0-9][a-zA-Z0-9._~-]{0,47}){1,4}/?", value)
+    ):
+        raise ValueError("Use a simple path such as /octoprint, without queries or credentials.")
+    return value.removesuffix("/")
+
+
+def service_location(value, adapter, default_port):
+    """Accept an IP, IP:port or an HTTP print server with an optional route prefix."""
     value = value.strip()
     if private(value) and adapter != "marlin":
-        return value, default_port
+        return value, default_port, ""
     try:
         supplied = "://" in value
         url = urlsplit(value if supplied else "//" + value)
@@ -59,7 +77,9 @@ def service_address(value, adapter, default_port):
             or url.password is not None
             or url.fragment
             or url.query
-            or url.path not in ("", "/")
+            or "\\" in value
+            or "?" in value
+            or "#" in value
             or not private(url.hostname)
             or url.port == 0
             or url.netloc.endswith(":")
@@ -71,20 +91,20 @@ def service_address(value, adapter, default_port):
             raise ValueError()
         if (adapter.startswith("bambu") or adapter == "kobra") and port != default_port:
             raise ValueError()
-        return url.hostname, port
+        return url.hostname, port, route_prefix(url.path, adapter)
     except ValueError:
         if adapter == "marlin":
             raise ValueError(
                 "Enter the IP and port of your existing report stream, for example 192.168.1.50:5001."
             ) from None
         raise ValueError(
-            "Enter a private IPv4 address. For Klipper, you can include the port, for example 192.168.1.50:7125."
+            "Enter a private IPv4 address or a local server address such as 192.168.1.50:7125. Leave out passwords, queries and fragments."
         ) from None
 
 
-def camera_url(url, host="", automatic=False):
+def camera_url(url, host="", automatic=False, prefix=""):
     """No URLs with credentials, authorities supplied by another printer, or secrets in queries."""
-    if len(url) > 512 or any(ord(c) < 33 for c in url) or "\\" in url:
+    if not isinstance(url, str) or len(url) > 512 or any(ord(c) < 33 for c in url) or "\\" in url:
         raise ValueError("Check the camera address.")
     p = urlsplit(url)
     if (
@@ -94,6 +114,7 @@ def camera_url(url, host="", automatic=False):
         or p.fragment
         or (host and p.hostname != host)
         or p.port == 0
+        or p.netloc.endswith(":")
     ):
         raise ValueError("Use a private IPv4 camera URL without logins or fragments.")
     if automatic and p.port and p.port not in CAM_PORTS:
@@ -104,13 +125,30 @@ def camera_url(url, host="", automatic=False):
             value not in allowed[key] if allowed[key] else not re.fullmatch(r"\d{1,3}", value)
         ):
             raise ValueError("Use a plain stream URL with no tokens or keys.")
+    path = p.path or "/"
+    if prefix and path.startswith(prefix + "/"):
+        path = path[len(prefix) :]
     if automatic and not re.fullmatch(
-        r"/(?:webcam\d*/?|camera\d*/?|video|stream|mjpeg|snapshot(?:\.jpg)?|video\.mjpg|snap\.jpg|[?/])?",
-        p.path,
+        r"/(?:(?:webcam|camera)\d*|(?:(?:webcam|camera)\d*/)?(?:video|stream|mjpeg|snapshot(?:\.jpg)?|(?:video|stream)\.mjpg|snap\.jpg)?)",
+        path,
         re.I,
     ):
         raise ValueError("Specify this camera path manually.")
     return url
+
+
+def expected_video(device):
+    return (
+        device.video
+        and device.adapter not in {"mirror", "identify"}
+        and (device.adapter not in {"bambu-status", "marlin", "prusa"} or bool(device.camera))
+    )
+
+
+def expected_reports(device):
+    return device.adapter not in {"camera", "mirror", "identify"} and not (
+        device.adapter == "flash" and not device.serial
+    )
 
 
 def token(adapter, identity):
@@ -131,6 +169,7 @@ class Found:
     identity: str = ""
     friendly: str = ""
     hint: str = ""
+    prefix: str = ""
 
     # Only open, compatible adapters receive an automatic read-only connection.
     @property
@@ -139,7 +178,8 @@ class Found:
 
     @property
     def alias(self):
-        return f"{self.model}@{self.ip}:{self.port or ADAPTERS[PROFILES[self.model].adapter].port}"
+        port = self.port or ADAPTERS[PROFILES[self.model].adapter].port
+        return f"{self.model}@{self.ip}:{port}{self.prefix}"
 
     def validate(self):
         if self.model not in PROFILES or not private(self.ip) or not validate_pin(self.identity):
@@ -148,7 +188,10 @@ class Found:
             raise ValueError("Invalid local display name.")
         if self.hint and not re.fullmatch(r"[\w .()+-]{1,64}", self.hint):
             raise ValueError("Invalid printer model.")
-        default = ADAPTERS[PROFILES[self.model].adapter].port
+        adapter = PROFILES[self.model].adapter
+        if route_prefix(self.prefix, adapter) != self.prefix:
+            raise ValueError("Invalid service path.")
+        default = ADAPTERS[adapter].port
         if self.port not in {0, default} and self.port not in {
             80,
             5000,
@@ -201,6 +244,8 @@ class Device:
     status_area: tuple = ()
     auto_orient: bool = True
     hint: str = ""
+    prefix: str = ""
+    camera_slot: str = ""
 
     def __post_init__(self):
         object.__setattr__(self, "view_area", check_area(self.view_area))
@@ -221,6 +266,7 @@ class Device:
             confirmed=f.autorun,
             automatic=True,
             hint=f.hint,
+            prefix=f.prefix,
         )
 
     @property
@@ -233,7 +279,9 @@ class Device:
 
     @property
     def service(self):
-        return self.ip, self.adapter, self.port or self.link.port
+        base = self.ip, self.adapter, self.port or self.link.port
+        # Retain exactly the same OS credential identifiers for unprefixed 1.0 connections.
+        return (*base, self.prefix) if self.prefix else base
 
     def validation(self, windows=False):
         if self.model not in PROFILES or self.adapter not in self.profile.choices(windows):
@@ -250,6 +298,8 @@ class Device:
                 self.pin,
                 self.identity,
                 self.hint,
+                self.prefix,
+                self.camera_slot,
             )
         ):
             raise ValueError("Invalid device fields.")
@@ -280,6 +330,12 @@ class Device:
             raise ValueError("Choose an open slicer window.")
         if self.hint and not re.fullmatch(r"[\w .()+-]{1,64}", self.hint):
             raise ValueError("Invalid printer model.")
+        if self.prefix != route_prefix(self.prefix, self.adapter):
+            raise ValueError("Invalid service path.")
+        if not validate_pin(self.camera_slot) or (
+            self.camera_slot and (self.adapter not in ROUTED or self.camera)
+        ):
+            raise ValueError("Check the selected camera or choose Automatic.")
         if self.serial and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", self.serial):
             raise ValueError("Check the serial number.")
         if self.camera or self.adapter == "camera":
@@ -312,7 +368,12 @@ def aliases(d):
     """Snapmaker and its default Moonraker instance describe a single device."""
     if not d.ip:
         return set()
-    result = {Found(d.model, d.ip, d.port).alias}
+    result = {Found(d.model, d.ip, d.port, prefix=d.prefix).alias}
+    if d.prefix:
+        if d.adapter in {"moon", "qidi", "octo"}:
+            generic = "OctoPrint" if d.adapter == "octo" else "Klipper / Moonraker"
+            result.add(Found(generic, d.ip, d.port, prefix=d.prefix).alias)
+        return result
     if d.adapter == "snap" or (d.adapter == "moon" and d.port in (80, 7125)):
         result.update(
             {"Snapmaker U1@" + d.ip + ":80", *(f"Klipper / Moonraker@{d.ip}:{port}" for port in (80, 7125))}
@@ -355,7 +416,7 @@ class Wall:
     def discover(self, f, protected=()):
         """Return (event, device). Never retarget an authenticated or manually entered device."""
         f.validate()
-        if f.alias in self.hidden or f.identity in self.hidden:
+        if f.alias in self.hidden or (f.identity and f.identity in self.hidden):
             return "hidden", None
         incoming = Device.found(f)
         for i, d in enumerate(self.devices):
@@ -366,7 +427,7 @@ class Wall:
                 return "known", d
             if f.ip != d.ip:
                 continue
-            if d.model == f.model and d.adapter == "mirror":
+            if d.model == f.model and d.adapter == "mirror" and d.prefix == f.prefix:
                 return "known", d
             if same_endpoint(d, incoming) or (d.adapter in ("snap", "moon") and f.alias in aliases(d)):
                 if (
@@ -375,6 +436,8 @@ class Wall:
                     and d.uid not in protected
                     and not d.pin
                     and not d.camera
+                    and not d.camera_slot
+                    and not d.prefix
                     and d.model == "Klipper / Moonraker"
                     and incoming.adapter == "snap"
                 ):
@@ -389,6 +452,7 @@ class Wall:
         if len(self.devices) >= MAX_AUTO:
             return "limit", None
         if any(other.name == incoming.name for other in self.devices):
-            incoming = replace(incoming, name=f"{incoming.name} · {incoming.ip}:{incoming.port}"[:64])
+            hint = incoming.prefix or f"{incoming.ip}:{incoming.port}"
+            incoming = replace(incoming, name=f"{incoming.name[:38]} · {hint[-22:]}")
         self.devices.append(incoming)
         return "added", incoming

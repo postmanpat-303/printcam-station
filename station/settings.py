@@ -103,19 +103,27 @@ def _legacy_secret(blob):
 class Store:
     def __init__(self, folder=None, vault=None):
         self.folder = Path(folder) if folder else data_dir()
-        self.path = self.folder / "station-v1.json"
+        self.path = self.folder / "station-v2.json"
+        self.previous = self.folder / "station-v1.json"
         self.vault = vault or Vault()
         self.warning = ""
         self.readonly = False
 
     def load(self):
         try:
-            if not self.path.exists():
+            path = self.path if self.path.exists() else self.previous
+            if not path.exists():
                 if sys.platform == "win32" and (self.folder / "devices.json").exists():
                     return self.migrate()
                 return Wall()
-            cfg = json.loads(self.path.read_text(encoding="utf-8-sig"))
-            if cfg.get("version") != 1:
+            if path.stat().st_size > 4_194_304:
+                raise ValueError()
+            cfg = json.loads(path.read_text(encoding="utf-8-sig"))
+            if cfg.get("version") != (2 if path == self.path else 1):
+                raise ValueError()
+            if not isinstance(cfg.get("devices"), list) or not isinstance(cfg.get("hidden", []), list):
+                raise ValueError()
+            if any(not isinstance(s, str) or not 1 <= len(s) <= 512 for s in cfg.get("hidden", [])):
                 raise ValueError()
             wall = Wall(
                 theme=str(cfg.get("theme", "Standard Dark")),
@@ -203,7 +211,7 @@ class Store:
         try:
             self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             data = {
-                "version": 1,
+                "version": 2,
                 "theme": wall.theme,
                 "scan": wall.scan,
                 "lookup": wall.lookup,

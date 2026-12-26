@@ -29,6 +29,8 @@ def normalize(state):
     if not isinstance(state, str) or not state.strip():
         raise ValueError("Missing printer state")
     value = state.strip().replace("_", " ").lower()[:32]
+    if value.startswith(("error:", "error ", "failed:")):
+        return "Error"
     return {
         "running": "Printing",
         "operational": "Idle",
@@ -41,6 +43,11 @@ def normalize(state):
         "prepare": "Preparing",
         "failed": "Error",
         "canceled": "Cancelled",
+        "cancel": "Cancelled",
+        "stopping": "Stopping",
+        "closed": "Offline",
+        "closed with error": "Error",
+        "finishing": "Finishing",
         "busy": "Busy",
         "printing from sd": "Printing",
     }.get(value, value.capitalize())
@@ -58,6 +65,7 @@ class Job:
     layers: int | None = None
     tool: int | None = None
     estimated: bool = False
+    elapsed: float | None = None
 
     @property
     def duration(self):
@@ -91,43 +99,61 @@ def moon(body, metadata=None):
     p = s["print_stats"]
     info = p.get("info") or {}
     metadata = metadata or {}
-    fraction = (s.get("virtual_sdcard") or {}).get("progress")
+    byte_progress = number((s.get("virtual_sdcard") or {}).get("progress"), 100, 100)
     # Klipper exposes the slicer's M73 in display_status. At byte zero the display
     # can still describe the previous file, so leave a fresh start at zero.
     display = number((s.get("display_status") or {}).get("progress"), 100, 100)
-    if fraction is None or (fraction and display):
-        fraction = display / 100 if display is not None else fraction
+    progress = byte_progress
+    if byte_progress is None or (byte_progress and display and (display < 100 or byte_progress >= 95)):
+        progress = display
     active = (s.get("toolhead") or {}).get("extruder") or "extruder"
     if not isinstance(active, str) or not re.fullmatch(r"extruder(?:[1-9]\d?)?", active):
         active = "extruder"
     tool = int(active[8:] or 0) + 1 if active != "extruder" or "extruder1" in s else None
     total = number(metadata.get("estimated_time"), ceiling=31536000)
-    elapsed = number(p.get("print_duration"))
+    elapsed = number(p.get("print_duration"), ceiling=31536000)
     remaining = None
     if total and elapsed is not None and 0 <= elapsed < total and p.get("state") in {"printing", "paused"}:
         remaining = total - elapsed
     state = job(
         p["state"],
-        fraction,
+        progress,
         p.get("filename"),
         (s.get(active) or {}).get("temperature"),
         (s.get("heater_bed") or {}).get("temperature"),
         seconds=remaining,
         layer=info.get("current_layer"),
         layers=info.get("total_layer") or metadata.get("layer_count"),
-        scale=100,
     )
-    return replace(state, tool=tool, estimated=remaining is not None)
+    if state.state not in ("Printing", "Paused", "Complete", "Error", "Cancelled"):
+        elapsed = None
+    return replace(state, tool=tool, estimated=remaining is not None, elapsed=elapsed)
 
 
-def octo(data):
+def octo(data, temperatures=None):
+    """Keep live print progress even if the separate temperature endpoint is disabled."""
     progress = data.get("progress") or {}
-    return job(
+    temps = temperatures if isinstance(temperatures, dict) else {}
+
+    def actual(name):
+        heater = temps.get(name)
+        return heater.get("actual") if isinstance(heater, dict) else None
+
+    state = job(
         data["state"],
         progress.get("completion"),
         ((data.get("job") or {}).get("file") or {}).get("name"),
+        nozzle=actual("tool0"),
+        bed=actual("bed"),
         seconds=progress.get("printTimeLeft"),
     )
+    elapsed = (
+        number(progress.get("printTime"), ceiling=31536000)
+        if state.state in ("Printing", "Paused", "Complete")
+        else None
+    )
+    tool = 1 if state.nozzle is not None and "tool1" in temps else None
+    return replace(state, tool=tool, elapsed=elapsed)
 
 
 def prusa(data, detail=None):

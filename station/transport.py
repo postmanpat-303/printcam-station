@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import time
 from contextlib import closing, contextmanager
 from dataclasses import replace
@@ -11,6 +12,7 @@ import requests
 from PIL import Image, ImageOps
 
 from .devices import camera_url, private
+from .webcams import angles
 
 MAX_JSON = 1_048_576
 MAX_JPEG = 6_000_000
@@ -53,7 +55,7 @@ def decode(raw, d):
 
 def read_bounded(response, limit, seconds=8):
     size = int(response.headers.get("Content-Length", 0))
-    if size > limit:
+    if not 0 <= size <= limit:
         raise ValueError()
     output = bytearray()
     start = time.monotonic()
@@ -74,11 +76,18 @@ def live_chunks(response):
         yield chunk
 
 
+JPEG_BOUNDARY = re.compile(rb"\xff([\xc0-\xcf\xd8-\xfe])")
+
+
 def jpeg_chunks(chunks, stopped):
-    """Find complete JPEGs even with split boundaries or an absent Content-Length."""
+    """Split MJPEG from the JPEG markers, skipping EXIF thumbnails and comment payloads.
+
+    Retain the cursor across reads. Scanning the full buffer every time is particularly
+    expensive when the stream arrives a few bytes at a time.
+    """
     buffer = bytearray()
     start = time.monotonic()
-    offset = 2
+    cursor = 0
     for chunk in chunks:
         if stopped():
             return
@@ -86,19 +95,39 @@ def jpeg_chunks(chunks, stopped):
         if len(buffer) > MAX_JPEG or time.monotonic() - start > 15:
             raise ValueError("No complete frame.")
         while True:
-            i = buffer.find(b"\xff\xd8")
-            if i < 0:
-                break
-            j = buffer.find(b"\xff\xd9", max(i + 2, offset))
-            if j < 0:
+            if not cursor:
+                i = buffer.find(b"\xff\xd8")
+                if i < 0:
+                    break
                 if i:
                     del buffer[:i]
-                offset = max(2, len(buffer) - 1)
+                cursor = 2
+            match = JPEG_BOUNDARY.search(buffer, cursor)
+            if not match:
+                cursor = max(cursor, len(buffer) - 1)
                 break
-            yield bytes(buffer[i : j + 2])
-            start = time.monotonic()
-            del buffer[: j + 2]
-            offset = 2
+            pos = match.start()
+            marker = buffer[pos + 1]
+            if marker == 0xD9:
+                frame = bytes(buffer[: pos + 2])
+                del buffer[: pos + 2]
+                cursor = 0
+                start = time.monotonic()
+                if stopped():
+                    return
+                yield frame
+            elif marker == 0xD8:
+                # A dropped tail need not make us discard the next usable frame.
+                del buffer[:pos]
+                cursor = 2
+            elif pos + 4 > len(buffer):
+                cursor = pos
+                break
+            else:
+                size = int.from_bytes(buffer[pos + 2 : pos + 4], "big")
+                if size < 2:
+                    raise ValueError("Invalid JPEG segment.")
+                cursor = pos + 2 + size
 
 
 class Local:
@@ -107,8 +136,12 @@ class Local:
         self.key = key
         self.http = requests.Session()
         self.orientations = {}
+        self.thermal_due = 0.0
+        self.temperatures = None
         self.http.trust_env = False
         self.base = f"http://{device.ip}" + (f":{device.port}" if device.port not in (0, 80) else "")
+        self.origin = self.base
+        self.base += device.prefix
 
     def close(self):
         self.http.close()
@@ -168,13 +201,23 @@ class Local:
         with self.open(url, api=api) as r:
             mime = r.headers.get("Content-Type", "").lower()
             if "multipart/" in mime or ("action=stream" in url and "image/jpeg" not in mime):
-                last = 0
+                last = -1
+                damaged = 0
                 for frame in jpeg_chunks(live_chunks(r), stopped):
                     if time.monotonic() - last > 0.28:
-                        emit(frame)
+                        try:
+                            emit(frame)
+                        except (OSError, ValueError):
+                            damaged += 1
+                            if damaged >= 3:
+                                raise Unsupported("Camera returned damaged frames.") from None
+                            continue
+                        damaged = 0
                         last = time.monotonic()
                 return
-            emit(read_bounded(r, MAX_JPEG))
+            raw = read_bounded(r, MAX_JPEG)
+            if not stopped():
+                emit(raw)
 
     def orientation(self, url):
         if self.d.rotate or self.d.flip or not self.d.auto_orient:
@@ -182,40 +225,36 @@ class Local:
         degrees, flip = self.orientations.get(url, (0, False))
         return replace(self.d, rotate=degrees, flip=flip) if degrees or flip else self.d
 
-    def listed_cameras(self):
-        found = []
+    def cameras(self):
+        """Return named camera groups. A denied optional listing never blocks a known local feed."""
+        self.orientations.clear()
+        if self.d.adapter == "octo":
+            # Never collect the broad OctoPrint settings document on discovery alone.
+            if self.d.automatic or not self.d.confirmed:
+                return ()
+            path = "/api/settings"
+        else:
+            path = "/server/webcams/list"
         try:
-            cameras = self.json("/server/webcams/list")["result"]["webcams"]
-            for row in cameras[:12]:
-                if not isinstance(row, dict) or not row.get("enabled", True):
-                    continue
-                for prop in ("snapshot_url", "stream_url"):
-                    value = row.get(prop)
-                    if not value or not isinstance(value, str):
-                        continue
-                    if value.startswith("/") and not value.startswith("//"):
-                        # Moonraker often advertises paths relative to its web frontend.
-                        value = (
-                            f"http://{self.d.ip}" if self.d.port in range(7125, 7129) else self.base
-                        ) + value
-                    try:
-                        safe = camera_url(value, self.d.ip, automatic=True)
-                        if safe not in found:
-                            found.append(safe)
-                            degrees = row.get("rotation", 0)
-                            if type(degrees) is not int or degrees not in {0, 90, 180, 270}:
-                                degrees = 0
-                            horizontal = row.get("flip_horizontal") is True
-                            vertical = row.get("flip_vertical") is True
-                            self.orientations[safe] = (
-                                (degrees + 180 * vertical) % 360,
-                                horizontal != vertical,
-                            )
-                    except ValueError:
-                        continue
-        except (Unsupported, ValueError, TypeError, KeyError, AttributeError):
-            pass
-        return found
+            groups = angles(self.json(path), self.d, self.origin)
+        except (
+            Unsupported,
+            AccessRequired,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            OSError,
+            RecursionError,
+        ):
+            return ()
+        for entry in groups:
+            for url in entry.urls:
+                self.orientations[url] = entry.rotate, entry.flip
+        return groups
+
+    def listed_cameras(self):
+        return [url for entry in self.cameras() for url in entry.urls]
 
 
 @contextmanager

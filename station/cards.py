@@ -1,6 +1,7 @@
 """A camera tile separates feed freshness, telemetry freshness and user actions."""
 
 import time
+import weakref
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt
@@ -24,9 +25,28 @@ class State:
     camera_error: str = ""
     locked: str = ""
     started: float = field(default_factory=time.monotonic)
+    angles: tuple[tuple[str, str], ...] = ()
+    active_slot: str = ""
+    camera_retry: float = 0
+    status_retry: float = 0
+    camera_failures: int = 0
+    status_failures: int = 0
 
     def update(self, events):
-        for k in ("picture", "job", "updated", "status_error", "camera_error", "locked"):
+        for k in (
+            "picture",
+            "job",
+            "updated",
+            "status_error",
+            "camera_error",
+            "locked",
+            "angles",
+            "active_slot",
+            "camera_retry",
+            "status_retry",
+            "camera_failures",
+            "status_failures",
+        ):
             if k in events:
                 setattr(self, k, events[k])
 
@@ -43,7 +63,8 @@ class State:
 class View(QWidget):
     def __init__(self, card):
         super().__init__()
-        self.card = card
+        # A view and its tile must not hold one another alive between pages.
+        self.card = weakref.proxy(card)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(72)
         self.setMouseTracking(True)
@@ -96,7 +117,11 @@ class View(QWidget):
         self.action.setText(action)
         self.action.setVisible(bool(action))
         self.arrange_action()
-        self.setToolTip(note or ("Back to wall" if self.card.owner.zoom else "Click to enlarge"))
+        self.setToolTip(
+            note
+            if not picture or badge == "Stale"
+            else ("Back to wall" if self.card.owner.zoom else "Click to enlarge")
+        )
         self.update()
 
     def paintEvent(self, event):
@@ -195,7 +220,9 @@ class Card(QFrame):
         line.addWidget(self.name, 1)
         self.pill = label("", 12, True)
         line.addWidget(self.pill)
-        self.options = button("", self.menu, "icon", "dots", "Printer options")
+        self.angle_button = button("", self.angle_menu, "icon", "cam", "Choose camera angle", 17)
+        line.addWidget(self.angle_button)
+        self.angle_button.hide()
         if owner.demo:
             self.options = button(
                 "",
@@ -205,6 +232,8 @@ class Card(QFrame):
                 "Back to wall" if owner.zoom else "Enlarge camera",
                 16,
             )
+        else:
+            self.options = button("", self.menu, "icon", "dots", "Printer options")
         line.addWidget(self.options)
         body.addLayout(line)
         self.view = View(self)
@@ -230,8 +259,52 @@ class Card(QFrame):
         self.details_width = 0
         self.refresh(time.monotonic())
 
+    def retire(self):
+        self.mirror.close()
+        self.hide()
+        # Drop decoded camera memory now, without waiting for Qt's deferred
+        # widget deletion or Python's periodic cyclic garbage collection.
+        self.view.pix = None
+        self.view.last_jpg = None
+        self.deleteLater()
+
+    def position(self, index):
+        self.number.setText(f"{index + 1:02}")
+        self.name.setText(self.state.d.name)
+        self.name.setAccessibleName(self.state.d.name)
+        back = bool(self.owner.zoom)
+        tip = "Back to wall" if back else "Enlarge camera"
+        self.view.setAccessibleName("Back to wall" if back else "Enlarge " + self.state.d.name)
+        if self.view.pix:
+            self.view.setToolTip(tip)
+        if self.owner.demo:
+            self.options.setProperty("glyph", "restore" if back else "expand")
+            self.options.setToolTip(tip)
+            self.options.setAccessibleName(tip)
+        if self.state.d.adapter == "mirror":
+            self.footer.setMinimumHeight(78 if back else 56)
+        self.view.update()
+
     def toggle(self):
         self.owner.toggle(self.state.d.uid)
+
+    def populate_angles(self, menu):
+        state = self.state
+        current = dict(state.angles).get(state.active_slot)
+        first = "Automatic" + (" · " + current if current and not state.d.camera_slot else "")
+        for slot, title in (("", first), *state.angles):
+            option = menu.addAction(title)
+            option.setCheckable(True)
+            option.setChecked(slot == state.d.camera_slot)
+            option.triggered.connect(
+                lambda checked=False, choice=slot: self.owner.set_angle(state.d.uid, choice)
+            )
+
+    def angle_menu(self):
+        m = QMenu(self)
+        self.populate_angles(m)
+        m.exec(self.angle_button.mapToGlobal(QPoint(0, self.angle_button.height())))
+        m.deleteLater()
 
     def menu(self):
         m = QMenu(self)
@@ -255,6 +328,9 @@ class Card(QFrame):
         actions.append(("trash", "Remove", lambda: self.owner.remove(uid)))
         for icon, text, fn in actions:
             m.addAction(QIcon(glyph(icon, t.text, 17)), text, fn)
+            if icon in ("expand", "restore") and (self.state.angles or self.state.d.camera_slot):
+                submenu = m.addMenu(QIcon(glyph("cam", t.text, 17)), "Camera angle")
+                self.populate_angles(submenu)
         m.exec(self.options.mapToGlobal(QPoint(0, self.options.height())))
         m.deleteLater()
 
@@ -400,6 +476,19 @@ class Card(QFrame):
             )
         if badge == "Unchanged":
             metrics = "Image unchanged   ·   " + metrics
+        allow_angles = bool((len(state.angles) > 1 or d.camera_slot) and d.video and not self.owner.demo)
+        self.angle_button.setVisible(allow_angles)
+        if allow_angles:
+            selected = dict(state.angles).get(state.active_slot or d.camera_slot, "")
+            tip = "Choose camera angle" + (" · " + selected if selected else "")
+            if self.angle_button.toolTip() != tip:
+                self.angle_button.setToolTip(tip)
+                self.angle_button.setAccessibleName(tip)
+            if selected and self.owner.zoom:
+                metrics = selected + "   ·   " + metrics
+            if d.camera_slot and not state.picture and state.camera_error:
+                note = "Camera angle unavailable"
+                action = "Settings"
         self.jobtext.setText(headline)
         self.metrics.setText(metrics)
         if self.pill.text() != label_text or self.pill.property("ink") != color:

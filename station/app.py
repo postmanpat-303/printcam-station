@@ -298,7 +298,7 @@ class Main(QMainWindow):
         self.page = min(max(0, self.page), self.pages - 1)
         if not any(s.d.uid == self.zoom for s in states):
             self.zoom = None
-        key = (tuple(s.d.uid for s in states), self.page, self.zoom, cap, self.demo)
+        key = (tuple(s.d.uid for s in states), self.page, self.zoom, cap, self.demo, self.width() < 980)
         self.find.setText("Discovery" if self.width() > 765 else "")
         self.code_button.setText("G-code" if self.width() > 900 else "")
         if self.width() <= 765:
@@ -319,23 +319,34 @@ class Main(QMainWindow):
         self.pager.setText(f"{self.page + 1} / {self.pages}")
         for w in (self.prev, self.pager, self.nxt):
             w.setVisible(self.pages > 1 and not self.zoom)
-        for tile in self.tiles:
-            tile.mirror.close()
-            self.grid.removeWidget(tile)
-            tile.hide()
-            tile.setParent(None)
-            tile.deleteLater()
-        self.tiles = []
         start = cap * self.page
         visible = [s for s in states if s.d.uid == self.zoom] if self.zoom else states[start : start + cap]
+        # A newly discovered printer, resize or zoom should leave other cameras
+        # in place. Keep their pixmaps and resources only while they are visible.
+        retained = {id(s) for s in visible}
+        current = {}
+        for tile in self.tiles:
+            self.grid.removeWidget(tile)
+            if id(tile.state) in retained:
+                current[id(tile.state)] = tile
+            else:
+                tile.retire()
+        self.tiles = []
         n = len(visible)
         cols = 1 if n < 2 else 2 if n in (2, 4) or cap <= 4 or self.width() < 980 else 3
         rows = math.ceil(n / cols)
         for idx in range(4):
             self.grid.setRowStretch(idx, int(idx < rows))
             self.grid.setColumnStretch(idx, int(idx < cols))
+        indices = {s.d.uid: j for j, s in enumerate(states)}
         for i, state in enumerate(visible):
-            tile = Card(self, state, states.index(state))
+            index = indices[state.d.uid]
+            tile = current.get(id(state))
+            if tile is None:
+                tile = Card(self, state, index)
+            else:
+                tile.position(index)
+                tile.refresh(time.monotonic())
             self.tiles.append(tile)
             span = 2 if n == 3 and cols == 2 and i == 2 else 1
             self.grid.addWidget(tile, i // cols, i % cols, 1, span)
@@ -388,7 +399,7 @@ class Main(QMainWindow):
         self.layout_wall(force=True)
 
     def has_modal(self):
-        return QApplication.activeModalWidget() is not None
+        return QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None
 
     def message(self, msg, seconds=8):
         self.notice.setText(msg)
@@ -540,6 +551,11 @@ class Main(QMainWindow):
     def keep(self, d, secret, persist):
         if self.offline:
             return
+        try:
+            self.validate_unique(d)
+        except ValueError as ex:
+            self.message(str(ex), 12)
+            return
         old = self.states.get(d.uid)
         if self.store.readonly:
             persist = False
@@ -588,6 +604,24 @@ class Main(QMainWindow):
             self.edit(uid)
             return
         self.connect_device(d)
+        self.layout_wall(force=True)
+
+    def set_angle(self, uid, slot):
+        old = self.states.get(uid)
+        if self.demo or self.offline or not old or slot == old.d.camera_slot:
+            return
+        if slot and slot not in dict(old.angles):
+            self.message("Camera list changed. Reopen the camera menu.")
+            return
+        d = replace(old.d, camera_slot=slot).validation(mirror.WINDOWS)
+        self.wall.set_device(d)
+        self.connect_device(d)
+        # Keep recent telemetry with its actual original timestamp, never
+        # a picture from the previous angle.
+        state = self.states[uid]
+        state.job, state.updated, state.status_error = old.job, old.updated, old.status_error
+        state.angles = old.angles
+        self.save()
         self.layout_wall(force=True)
 
     def connect_device(self, d):

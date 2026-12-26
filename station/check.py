@@ -6,8 +6,10 @@ from urllib.parse import urlsplit
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import QComboBox, QWidget
 
 from .cards import State
+from .devices import expected_reports, expected_video
 from .monitor import Monitor
 from .widgets import Dialog, badge, button, glyph, label, panel, row
 
@@ -18,8 +20,8 @@ def results(state, now, finished):
     picture = state.picture and state.health(now) == "Current"
     job = state.recent_job(now)
     waiting = ("wait", "Checking…") if not finished else ("bad", "No response")
-    reports = d.adapter != "camera" and not (d.adapter == "flash" and not d.serial)
-    video = d.video and (d.adapter not in {"prusa", "marlin", "bambu-status"} or d.camera)
+    reports = expected_reports(d)
+    video = expected_video(d)
     same_camera = not d.camera or urlsplit(d.camera).hostname == d.ip
     if d.adapter == "camera":
         service = ("muted", "Camera only")
@@ -75,10 +77,10 @@ def results(state, now, finished):
 
 class Check(Dialog):
     def __init__(self, parent, device, key):
-        super().__init__(parent, "Connection check", 502, 586)
+        super().__init__(parent, "Connection check", 525, 618)
         self.device = device
-        self.state = State(device)
-        self.worker = Monitor(device, key)
+        self.key = key
+        self.worker = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.content.addWidget(label(device.name, 16, True, wrap=True))
@@ -87,6 +89,16 @@ class Check(Dialog):
         self.photo.setFixedHeight(181)
         self.photo.setStyleSheet("background:#080e14;color:#abc0d0;border-radius:10px;")
         self.content.addWidget(self.photo)
+        self.angles = QWidget()
+        line = row(self.angles, 12)
+        line.addWidget(label("Camera", 13, True))
+        self.source = QComboBox()
+        self.source.setAccessibleName("Camera angle")
+        self.source.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.source.activated.connect(self.select_angle)
+        line.addWidget(self.source, 1)
+        self.content.addWidget(self.angles)
+        self.angles.hide()
         self.listing = []
         for title, icon in [("Printer service", "lan"), ("Camera", "cam"), ("Print status", "layers")]:
             box = panel()
@@ -100,13 +112,49 @@ class Check(Dialog):
         self.hint = label("", 13, False, "muted", True)
         self.content.addWidget(self.hint)
         self.actions.addWidget(button("Back", self.reject, "", "left"))
+        self.repeat = button("Test again", self.begin, "quiet", "retry")
+        self.actions.addWidget(self.repeat)
         self.actions.addStretch()
         self.use = button("Connect", self.accept, "primary", "check")
         self.actions.addWidget(self.use)
+        self.begin()
+
+    def begin(self):
+        if self.worker:
+            self.worker.stop()
+        self.repeat.hide()
+        self.photo.clear()
+        self.state = State(self.device)
+        if self.source.count():
+            index = self.source.findData(self.device.camera_slot)
+            self.source.setCurrentIndex(max(0, index))
+            self.source.setItemText(0, "Automatic")
+        elif self.device.camera_slot:
+            self.populate()
+        self.worker = Monitor(self.device, self.key)
         self.began = time.monotonic()
         self.worker.start()
         self.timer.start(140)
         self.refresh()
+
+    def select_angle(self, index):
+        slot = self.source.itemData(index)
+        if slot is not None and slot != self.device.camera_slot:
+            self.device = replace(self.device, camera_slot=slot)
+            self.begin()
+
+    def populate(self):
+        selected = self.device.camera_slot
+        self.source.clear()
+        self.source.addItem("Automatic", "")
+        for slot, name in self.state.angles:
+            self.source.addItem(name, slot)
+        index = self.source.findData(selected)
+        if index < 0:
+            self.source.addItem("Previous angle unavailable", selected)
+            index = self.source.count() - 1
+        self.source.setCurrentIndex(index)
+        self.angles.setVisible(bool(selected or self.state.angles))
 
     def refresh(self):
         now = time.monotonic()
@@ -114,6 +162,17 @@ class Check(Dialog):
         if events.get("pin"):
             self.device = replace(self.device, pin=events["pin"])
         self.state.update(events)
+        if "angles" in events:
+            self.populate()
+        if (
+            ("active_slot" in events or "angles" in events)
+            and not self.device.camera_slot
+            and self.source.count()
+        ):
+            name = dict(self.state.angles).get(self.state.active_slot)
+            text = "Automatic" + (" · " + name if name else "")
+            if self.source.itemText(0) != text:
+                self.source.setItemText(0, text)
         if events.get("picture"):
             pix = QPixmap()
             if pix.loadFromData(self.state.picture.jpeg, "JPG"):
@@ -127,15 +186,18 @@ class Check(Dialog):
             self.photo.setText(values[1][1] if values[1][0] != "wait" else "Waiting for camera")
         self.hint.setText(hint)
         self.use.setEnabled(
-            bool(complete or self.state.picture or self.state.recent_job(now)) and not self.state.locked
+            bool(complete or self.state.health(now) == "Current" or self.state.recent_job(now))
+            and not self.state.locked
         )
         if expired:
             self.timer.stop()
             self.worker.stop()
+            self.repeat.show()
             if self.state.picture:
                 self.hint.setText("Check complete. The last image is shown. " + hint)
 
     def done(self, result):
         self.timer.stop()
         self.worker.stop()
+        self.key = ""
         super().done(result)
