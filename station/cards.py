@@ -155,7 +155,7 @@ class View(QWidget):
             self.card.toggle()
 
     def keyPressEvent(self, e):
-        if e.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return):
+        if e.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.card.toggle()
         elif e.key() == Qt.Key.Key_D and not e.modifiers():
             self.card.details()
@@ -306,6 +306,8 @@ class Card(QFrame):
             actions.append(
                 ("search", "Model details", lambda: self.owner.find_model(self.state.d.hint, self.state.d))
             )
+        if len(self.owner.current) > 1 and not self.owner.offline:
+            actions.append(("grid", "Arrange cameras…", lambda: self.owner.arrange(uid)))
         actions.append(("trash", "Remove", lambda: self.owner.remove(uid)))
         for icon, text, fn in actions:
             m.addAction(QIcon(glyph(icon, t.text, 17)), text, fn)

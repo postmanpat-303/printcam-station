@@ -27,6 +27,7 @@ from .dialogs import About, Appearance, Edit, Models, Scan, confirm
 from .discovery import Discovery
 from .finder import Finder, Permission
 from .klipper import PRIMARY
+from .layout import Arrange, Shortcuts
 from .monitor import Monitor
 from .mosaic import WallPhoto
 from .notification import Desktop
@@ -88,6 +89,7 @@ class Main(QMainWindow):
         self.build()
         self.apply_theme(self.theme)
         self.shortcut("Escape", self.leave)
+        self.shortcut("F1", self.shortcuts)
         self.shortcut("F11", self.fullscreen)
         self.shortcut("Right", lambda: self.change_page(1))
         self.shortcut("Left", lambda: self.change_page(-1))
@@ -98,6 +100,9 @@ class Main(QMainWindow):
         self.shortcut("Ctrl+L", self.show_activity)
         self.shortcut("Ctrl+S", self.capture_current)
         self.shortcut("Ctrl+Shift+S", self.wall_photo)
+        self.shortcut("Ctrl+Shift+A", self.arrange)
+        for index in range(9):
+            self.shortcut(str(index + 1), lambda n=index: self.open_position(n))
         self.shortcut("Ctrl+R", self.discovery)
         if self.demo:
             self.samples = demo.make()
@@ -294,9 +299,27 @@ class Main(QMainWindow):
             a.triggered.connect(self.cycle)
         if not self.demo and not self.offline:
             m.addSeparator()
+            if len(self.current) > 1:
+                m.addAction(QIcon(glyph("grid", self.theme.text, 17)), "Arrange cameras…", self.arrange)
             m.addAction(QIcon(glyph("cam", self.theme.text, 17)), "Save wall photo…", self.wall_photo)
         m.exec(self.options.mapToGlobal(QPoint(0, 0)))
         m.deleteLater()
+
+    def arrange(self, uid=""):
+        if self.offline or self.demo or len(self.current) < 2:
+            return
+        dialog = Arrange(self, uid or self.zoom or self.tiles[0].state.d.uid)
+        if not self.open_dialog(dialog):
+            return
+        selected = dialog.selection()
+        self.wall.reorder(dialog.order())
+        self.save()
+        self.next_page = time.monotonic() + 15
+        self.page = next((i // self.capacity for i, s in enumerate(self.current) if s.d.uid == selected), 0)
+        self.layout_wall()
+        for tile in self.tiles:
+            if tile.state.d.uid == selected:
+                tile.view.setFocus()
 
     def cycle(self, enabled):
         self.auto_page = enabled
@@ -334,6 +357,9 @@ class Main(QMainWindow):
         self.page = min(max(0, self.page), self.pages - 1)
         if not any(s.d.uid == self.zoom for s in states):
             self.zoom = None
+        indices = {s.d.uid: j for j, s in enumerate(states)}
+        if self.zoom:
+            self.page = indices[self.zoom] // cap
         key = (tuple(s.d.uid for s in states), self.page, self.zoom, cap, self.demo, self.width() < 980)
         self.find.setText("Discovery" if self.width() > 765 else "")
         self.name.setVisible(not self.media.live or self.width() >= 840)
@@ -354,9 +380,14 @@ class Main(QMainWindow):
         self.options.setVisible(not self.zoom and bool(states))
         self.add.setVisible(not self.demo)
         self.find.setVisible(not self.demo)
-        self.pager.setText(f"{self.page + 1} / {self.pages}")
+        position, count = (indices[self.zoom], len(states)) if self.zoom else (self.page, self.pages)
+        self.pager.setText(f"{position + 1} / {count}")
+        for action, prefix in ((self.prev, "Previous"), (self.nxt, "Next")):
+            title = prefix + (" camera" if self.zoom else " page")
+            action.setToolTip(title)
+            action.setAccessibleName(title)
         for w in (self.prev, self.pager, self.nxt):
-            w.setVisible(self.pages > 1 and not self.zoom)
+            w.setVisible(count > 1)
         start = cap * self.page
         visible = [s for s in states if s.d.uid == self.zoom] if self.zoom else states[start : start + cap]
         # A newly discovered printer, resize or zoom should leave other cameras
@@ -376,7 +407,6 @@ class Main(QMainWindow):
         for idx in range(4):
             self.grid.setRowStretch(idx, int(idx < rows))
             self.grid.setColumnStretch(idx, int(idx < cols))
-        indices = {s.d.uid: j for j, s in enumerate(states)}
         for i, state in enumerate(visible):
             index = indices[state.d.uid]
             tile = current.get(id(state))
@@ -394,8 +424,19 @@ class Main(QMainWindow):
         self.last_mirror = 0
 
     def toggle(self, uid):
-        self.zoom = None if self.zoom else uid
+        previous = self.zoom
+        self.zoom = None if previous else uid
+        self.next_page = time.monotonic() + 15
         self.layout_wall()
+        for tile in self.tiles:
+            if tile.state.d.uid == (previous or uid):
+                tile.view.setFocus()
+
+    def open_position(self, index):
+        states = self.current
+        slot = self.page * self.capacity + index
+        if 0 <= index < self.capacity and slot < len(states):
+            self.focus_camera(states[slot].d.uid)
 
     def leave(self):
         if self.zoom:
@@ -406,7 +447,12 @@ class Main(QMainWindow):
             self.toggle_demo()
 
     def change_page(self, direction):
-        if self.zoom or self.pages < 2:
+        if self.zoom:
+            order = [s.d.uid for s in self.current]
+            if self.zoom in order and len(order) > 1:
+                self.focus_camera(order[(order.index(self.zoom) + direction) % len(order)])
+            return
+        if self.pages < 2:
             return
         self.page = (self.page + direction) % self.pages
         self.layout_wall()
@@ -536,6 +582,9 @@ class Main(QMainWindow):
 
     def show_about(self):
         self.open_dialog(About(self))
+
+    def shortcuts(self):
+        self.open_dialog(Shortcuts(self))
 
     @property
     def timeline(self):

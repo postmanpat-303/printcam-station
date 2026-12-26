@@ -424,6 +424,12 @@ class Wall:
     lookup: bool | None = None
     alerts: AlertOptions = field(default_factory=AlertOptions)
 
+    def reorder(self, uids):
+        """Only change positions. Keep printers discovered while the list was open."""
+        existing = {d.uid: d for d in self.devices}
+        ordered = [existing.pop(uid) for uid in uids if uid in existing]
+        self.devices[:] = [*ordered, *existing.values()]
+
     def forget(self, d):
         self.devices.remove(d)
         if d.ip:

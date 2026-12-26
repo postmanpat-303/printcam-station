@@ -101,6 +101,7 @@ class About(Dialog):
         ]:
             links.addWidget(button(t, link(url), "small", "external", url, size=14))
         self.content.addLayout(links)
+        self.actions.addWidget(button("Keyboard shortcuts   F1", owner.shortcuts, "quiet"))
         self.actions.addStretch()
         self.actions.addWidget(button("Close", self.accept, "primary"))
 
