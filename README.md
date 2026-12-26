@@ -1,29 +1,38 @@
 # PrintCam Station
 
-**One camera wall for a mixed 3D printing workshop.** See which jobs are printing, check a layer and spot a stalled feed without switching between dashboards. The app is free, open source and built for Windows, macOS and Linux.
+**Watch a workshop full of 3D printers from one screen.** See which jobs are running, check a layer up close and find the camera that stopped updating. PrintCam Station is a free, open-source desktop app for Windows, macOS and Linux.
 
-[Download PrintCam Station](https://github.com/postmanpat-303/printcam-station/releases/latest) · [Check a printer](https://postmanpat-303.github.io/printcam-station/#printers) · [Setup and compatibility](COMPATIBILITY.md) · [Report a printer or suggest a feature](https://github.com/postmanpat-303/printcam-station/issues/new/choose)
+[Download the app](https://github.com/postmanpat-303/printcam-station/releases/latest) · [Check your printer](https://postmanpat-303.github.io/printcam-station/#printers) · [Connection guide](COMPATIBILITY.md) · [Report a printer or suggest a feature](https://github.com/postmanpat-303/printcam-station/issues/new/choose)
 
 ![The offline demo in Standard Dark, showing four labelled example camera feeds with progress and temperatures](docs/preview-0.jpg)
 
-*Offline demo with original rendered scenes and simulated job data. See the [hardware results](COMPATIBILITY.md#hardware-results) for real-world checks.*
+*These images show the offline demo, with original rendered scenes and simulated jobs. [See the hardware test results](COMPATIBILITY.md#hardware-results).*
 
-## Start in three steps
+## Your first camera
 
-1. **Open the app on your desktop.** Choose **Stay offline** or **Allow lookups** when asked about new printer profiles. Both choices keep local discovery available. Try the demo if you want to explore first.
-2. **Look for your printer.** Compatible services on the same network appear automatically. Select **Connect** if a device needs a code. If nothing appears, try **Add printer → Connect by IP**. Klipper / Moonraker is first. A model number is optional.
-3. **Check the connection.** A direct connection can test the service, print data and camera separately before saving. To watch a camera that already works in Anycubic Slicer Next or Bambu Studio on Windows, choose **Slicer window**. Keep the slicer on the correct tab, with video playing.
+1. **Open the app.** Choose **Stay offline** or **Allow lookups** when asked about new printer profiles. Local discovery works either way. **Try the demo** shows the controls without pairing hardware.
+2. **Look for a tile.** Compatible services can appear automatically. Select **Connect** if a device needs a code. If nothing appears, try **Add printer → Connect by IP**. Start with Klipper / Moonraker if your printer runs it. You can also enter a local hostname such as `octopi.local`.
+3. **Check the connection.** Use **Check and preview** to test status and camera separately. A camera-only setup is fine. If you already watch a printer through Anycubic Slicer Next or Bambu Studio on Windows, try **Slicer window**. Keep the correct tab open with video playing.
 
-Click any camera to enlarge it. Use **Esc** to return, **F11** for full screen or **Layout** for four, six or nine tiles per page. The layout adapts to the display. Switch pages with the arrow keys or cycle every 15 seconds.
+The catalogue includes 77 printer profiles. Each profile links to its specifications. Direct video, print data, discovery and Windows slicer views each have [their own test result](docs/verification.json). A model can be listed before anyone has tried it in a workshop.
 
-## What you can see
+## What you can do
 
-- **Camera and job status.** Depending on the printer, tiles show a filename, layer count, progress, time left, active nozzle and bed temperature. A missing feed can recover on its own. Direct feeds distinguish stale and unchanged images. Windows slicer views carry their own label because the app cannot determine whether the slicer paused.
-- **An unlisted printer.** Select **Add printer → Find a profile**. An on-device nearest-neighbour search ranks similar names. Optional online lookup checks the public PrintCam catalogue and [OrcaSlicer profiles](https://github.com/OrcaSlicer/OrcaSlicer/tree/main/resources/profiles). Exact matches can supply dimensions, nozzle options, G-code flavour or a suggested built-in connection. You review the result. A slicer profile alone cannot establish that the camera is accessible.
-- **The sliced part.** Drop a plain-text `.gcode`, `.gco` or `.gc` file onto the app, or select **G-code**. Scrub supported layers and inspect straight XY extrusion moves. If one current printer report matches the filename and layer numbers, you can choose **Follow**. Confirm that it is the same slice. Macros, offsets and arcs are outside the preview. No G-code is transmitted or executed.
-- **Your preferred view.** Standard Dark is the default. Choose Synthwave, Star Wars, The Matrix, Deep Sea, Solar Flare, Arctic Lab or High Contrast. The palette changes the interface and leaves the camera images untouched.
+| Mini wall | Printer details |
+| --- | --- |
+| [![Four simulated printers in the compact mini wall](docs/mini-wall.jpg)](docs/mini-wall.jpg) | [![Demo with all four U1 nozzles, bed temperature history and separate connection readings](docs/details.jpg)](docs/details.jpg) |
+| Keep up to four feeds above a slicer. Choose a tile to focus, or open a full wall of four, six or nine. | Check remaining time, current layer, tool temperatures and the last picture and status report. Readings vary by printer. |
+| **Activity** | **Layer viewer** |
+| [![Activity showing a paused print and a recovered camera in the simulated workshop](docs/activity.jpg)](docs/activity.jpg) | [![Simulated cross-section of three printed gears](docs/layers.jpg)](docs/layers.jpg) |
+| See which printer needs attention. Review the current session or turn on desktop alerts with quiet hours. | Drop in a sliced file, zoom in, isolate a tool and play through the layers. When one live job matches, you can follow it. |
 
-A printer can have a catalogue entry without a verified live feed. The app includes 75 printer profiles, general-purpose connections and a separate [test record](docs/verification.json). Anyone can submit a hardware report. We welcome reports about models we have never seen, including failures.
+- **Check a first layer.** Click a direct camera, use the wheel to zoom, drag to pan and press **0** to fit. On supported Moonraker and OctoPrint setups you can select a named camera angle.
+- **Save a print.** Open a tile’s **Photo and time-lapse** menu to save a JPEG or start a local MP4. Pick a time interval or capture by reported layer. **Layout → Save wall photo** lets you review and choose the cameras in a single image. These features exclude slicer windows.
+- **Read your slicer output.** Open text G-code, gzip-compressed G-code, sliced multi-plate 3MF projects and Prusa binary G-code. For eligible prints, **Printer details → Load G-code** reads the active text slice from a local Moonraker or OctoPrint server. The viewer never runs the file. [Formats and limits](COMPATIBILITY.md#understanding-the-g-code-viewer)
+- **Try an unfamiliar printer.** Use a connection it already supports or choose **Find a profile**. Similar names are ranked locally. With permission, PrintCam also consults public profiles for printable dimensions, nozzles and G-code details. You review the match.
+- **Make it yours.** Arrange the tiles, choose Standard Dark, Synthwave, Star Wars, The Matrix, Deep Sea, Solar Flare, Arctic Lab or High Contrast, and press **F1** for shortcuts. Your camera colours stay the same.
+
+[See the illustrated controls, recording tips and troubleshooting guide](GUIDE.md)
 
 ## Download options
 
@@ -37,7 +46,9 @@ Use [GitHub Releases](https://github.com/postmanpat-303/printcam-station/release
 
 ## Privacy and limits
 
-PrintCam Station has no account, ads, analytics, printer controls or video recorder. Direct monitoring uses the local network. Slicers can use their own cloud services. When online lookup is enabled, GitHub can see the public IP and requested public files, which may identify a brand or model. The lookup never sends a local printer address, credential, serial, image, job or raw search text. Switch it off under **Discovery**. [Read about local storage, access and privacy](SECURITY.md).
+PrintCam Station has no account, ads, analytics or printer controls. Direct monitoring runs locally. Desktop alerts and recording are off by default. Camera photos and time-lapses are saved only when requested, in the folder you choose. Windows slicer views can show other parts of a window if you change tabs. Slicers can use their own cloud services.
+
+Optional profile lookup requests public catalogue files from GitHub. GitHub can see the public IP and requested files, which can identify a brand or model. PrintCam does not upload local printer addresses, keys, serial numbers, pictures, job files or raw searches. Switch this feature off under **Discovery**. [What stays on this computer](SECURITY.md)
 
 Use the dashboard as a convenience. It cannot certify a safe print, guarantee detection of a failure or replace appropriate printer supervision.
 
@@ -63,7 +74,7 @@ python packaging/build.py
 python packaging/package.py
 ```
 
-The test suite uses fixtures and a temporary loopback server. The demo and self-test need no printers or credentials. The last two commands build native downloads on the current system. See [the workflow](.github/workflows/packages.yml) for Linux tools, Windows Inno Setup and macOS dmgbuild prerequisites. Run `python packaging/site.py` to regenerate the eight website previews from the offline demo.
+The test suite uses small fixtures, isolated settings and local loopback services. The demo and self-test need no printers or credentials. The last two commands build native downloads on the current system. See [the workflow](.github/workflows/packages.yml) for Linux tools, Windows Inno Setup and macOS dmgbuild prerequisites. Run `python packaging/site.py` to regenerate the theme and feature previews from the offline demo.
 
 ## Help improve PrintCam Station
 

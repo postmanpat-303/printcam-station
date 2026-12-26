@@ -28,6 +28,8 @@ RELEASE = ROOT / "release"
 
 def notices():
     """Copy license files from installed distributions, plus the native components' notices."""
+    from av._core import library_meta
+
     RES.mkdir(parents=True, exist_ok=True)
     records = []
     omit = {"pip", "ruff", "wheel", "imageio-ffmpeg", "opencv-python-headless", "numpy", "torch"}
@@ -59,6 +61,11 @@ def notices():
                 shutil.copyfile(folder / f, RES / "Python.txt")
                 break
     records.append("CPython " + platform.python_version())
+    records.append("\nShared media libraries as reported by PyAV")
+    for lib, spec in sorted(library_meta.items()):
+        version = ".".join(map(str, spec["version"]))
+        records.append(f"{lib} {version}    {spec['license']}")
+    records.append("For the other bundled codecs, notices and source links, see NOTICES.md.")
     (RES / "versions.txt").write_text(
         "Build environment and dependency versions\n\n" + "\n".join(sorted(records)) + "\n",
         encoding="utf-8",

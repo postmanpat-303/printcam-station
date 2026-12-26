@@ -57,3 +57,9 @@ body:
       description: Please include the step where you got stuck, or any extra step needed for success.
     validations:
       required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Connection summary (optional)
+      description: Open Printer details and choose Copy diagnostics. Review the short summary before pasting. Leave out personal labels, network information, file names and raw logs.
+      render: text

@@ -24,4 +24,4 @@ body:
     id: details
     attributes:
       label: Relevant details
-      description: For a display issue, include your screen size and scale if known. For an error, paste just the message after removing any private information.
+      description: For a display issue, include your screen size and scale if known. For a connection issue, try Printer details → Copy diagnostics. Review and remove any private information before sharing.

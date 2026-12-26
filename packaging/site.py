@@ -14,6 +14,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root))
 from station import __version__, demo
+from station.activity import Activity
 from station.app import Main, application
 from station.branding import mark_svg
 from station.catalog import ADAPTERS, GENERIC, MODEL_COUNT
@@ -62,11 +63,23 @@ window.inspector.resize(880, 750)
 window.inspector.go_to(90)
 export(window.inspector, "layers")
 window.inspector.close()
-with patch("station.details.datetime") as clock:
+with (
+    patch("station.details.datetime") as clock,
+    patch("station.details.time") as display_time,
+    patch("station.demo.time") as demo_time,
+):
     clock.now.return_value = moment
+    demo_time.monotonic.return_value = 7200
+    log = window.simulation
+    window.simulation = Activity()
+    demo.seed_history(window.simulation, window.samples)
+    display_time.monotonic.return_value = demo_time.monotonic.return_value = 7201
+    demo.update(window.samples, 0)
     details = Details(window, window.samples[0].d.uid)
     export(details, "details")
     details.reject()
+    window.simulation = log
+demo.update(window.samples, 0)
 with patch("station.center.datetime") as clock:
     clock.now.return_value = moment
     activity = ActivityCenter(window)
