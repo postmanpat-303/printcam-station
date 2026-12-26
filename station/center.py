@@ -309,7 +309,7 @@ class ActivityCenter(Dialog):
         self.flags = []
         for text, on in (
             ("The printer reports a completed print", pref.finish),
-            ("A print pauses, fails or is cancelled", pref.attention),
+            ("A print pauses, fails, cancels or needs attention", pref.attention),
             ("A connection drops or the picture stops changing", pref.connection),
         ):
             option = QCheckBox(text)

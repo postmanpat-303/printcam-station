@@ -748,7 +748,7 @@ class Main(QMainWindow):
         self.states[d.uid] = state
         key = self.secrets.get(d.uid, "")
         if not d.ready(key):
-            state.locked = d.link.key + " needed" if d.link.required else "Confirm this printer"
+            state.locked = d.access_label + " needed" if d.link.required else "Confirm this printer"
             return
         if self.offline:
             return

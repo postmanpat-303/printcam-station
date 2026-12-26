@@ -39,7 +39,10 @@ def backend():
 
 
 def vault_id(d):
-    return token(d.uid, json.dumps([*d.service, d.model, d.serial]))
+    target = [*d.service, d.model, d.serial]
+    if d.prusa_user:
+        target.extend(["digest", d.prusa_user])
+    return token(d.uid, json.dumps(target))
 
 
 class Vault:

@@ -215,13 +215,21 @@ def prusa(data, detail=None):
     p = data["printer"]
     j = data.get("job") or {}
     f = (detail or {}).get("file") or j.get("file") or {}
-    return job(
+    state = job(
         p["state"],
         j.get("progress"),
         f.get("display_name") or f.get("name"),
         p.get("temp_nozzle"),
         p.get("temp_bed"),
         j.get("time_remaining"),
+    )
+    return replace(
+        state,
+        nozzle_target=number(p.get("target_nozzle"), ceiling=1000),
+        bed_target=number(p.get("target_bed"), ceiling=600),
+        elapsed=number(j.get("time_printing"), ceiling=31536000)
+        if state.state in ("Printing", "Paused", "Complete")
+        else None,
     )
 
 

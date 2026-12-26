@@ -139,6 +139,11 @@ class Local:
         self.thermal_due = 0.0
         self.temperatures = None
         self.http.trust_env = False
+        self.digest = (
+            requests.auth.HTTPDigestAuth(device.prusa_user, key)
+            if device.adapter == "prusa" and device.prusa_user and key
+            else None
+        )
         self.base = f"http://{device.ip}" + (f":{device.port}" if device.port not in (0, 80) else "")
         self.origin = self.base
         self.base += device.prefix
@@ -159,7 +164,12 @@ class Local:
         if (api or payload is not None) and not url.startswith(self.base + "/"):
             raise ValueError()
         headers = {"Accept-Encoding": "identity"}
-        if self.key and api and self.d.adapter in {"moon", "qidi", "snap", "octo", "prusa"}:
+        if (
+            self.key
+            and api
+            and not self.digest
+            and self.d.adapter in {"moon", "qidi", "snap", "octo", "prusa"}
+        ):
             headers["X-Api-Key"] = self.key
         if payload is not None and (self.d.adapter != "flash" or url != self.base + "/detail"):
             raise ValueError()
@@ -168,12 +178,15 @@ class Local:
             "POST" if payload is not None else "GET",
             url,
             headers=headers,
+            auth=self.digest if api else None,
             json=payload,
             timeout=(3, 5),
             allow_redirects=False,
             stream=True,
         ) as response:
             if response.status_code in (401, 403):
+                if api and self.d.adapter == "prusa":
+                    raise AccessRequired("Check the PrusaLink login type and credentials.")
                 raise AccessRequired("Check the access key or local permissions.")
             if response.status_code in (404, 405, 410) or 300 <= response.status_code < 400:
                 raise Unsupported("Service unavailable at this address.")

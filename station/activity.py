@@ -19,7 +19,7 @@ CAMERA_GRACE = 18
 STATUS_GRACE = 25
 ACTIVE = {"Printing", "Preparing", "Pausing", "Paused", "Resuming", "Finishing", "Stopping", "Cancelling"}
 OFFLINE = {"Disconnected", "Offline", "Connecting", "Unknown"}
-MODES = ACTIVE | {"Idle", "Complete", "Cancelled", "Stopped", "Error", "Busy"}
+MODES = ACTIVE | {"Idle", "Complete", "Cancelled", "Stopped", "Error", "Busy", "Attention"}
 # Text in this table is controlled by the app. A server never supplies event copy.
 TITLES = {
     "found": "Discovered on your network",
@@ -30,6 +30,7 @@ TITLES = {
     "complete": "Print complete",
     "paused": "Print paused",
     "error": "Printer reported an error",
+    "attention": "Printer requests attention",
     "cancelled": "Print cancelled",
     "inactive": "Printer returned to idle",
     "camera_lost": "Camera stopped updating",
@@ -47,6 +48,7 @@ TITLES = {
 }
 HINTS = {
     "error": "Check the printer display for the reported fault.",
+    "attention": "Check for a prompt on the printer display.",
     "paused": "Check the printer for a filament change or another prompt.",
     "camera_lost": "The last image may be out of date. Check video and camera access.",
     "camera_missing": "Check the feed address and camera permissions in printer settings.",
@@ -59,6 +61,7 @@ HINTS = {
 }
 SEVERITY = {
     "error": ("bad", "warning"),
+    "attention": ("warn", "warning"),
     "paused": ("warn", "pause"),
     "complete": ("good", "success"),
     "cancelled": ("warn", "cancel"),
@@ -145,8 +148,8 @@ class Watch:
                 record("complete", True)
             elif mode in ("Cancelled", "Stopped") and self.previous in ACTIVE:
                 record("cancelled", True)
-            elif mode == "Error":
-                record("error", True)
+            elif mode in ("Error", "Attention"):
+                record(mode.lower(), True)
             elif mode == "Paused" and self.phase != "Paused":
                 record("paused", True)
             elif mode == "Idle" and self.previous in ACTIVE:
@@ -206,7 +209,7 @@ class Watch:
                     self.previous = self.phase = None
                 if job:
                     self.observe_job(job, record)
-                    if job.state in ("Paused", "Error"):
+                    if job.state in ("Paused", "Error", "Attention"):
                         issues.insert(0, job.state.lower())
         if video and (not state.locked or d.camera or responding):
             problem = self.camera.check("camera", responding, now, CAMERA_GRACE, record)

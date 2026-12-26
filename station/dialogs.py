@@ -399,6 +399,16 @@ class Edit(Dialog):
         self.content.addLayout(window_actions)
         self.serial = QLineEdit(d.serial if d else "")
         self.serial_box, _ = field(self.content, "Serial number for status", self.serial)
+        self.login = QComboBox()
+        self.login.addItem("Username and password (HTTP Digest)", "digest")
+        self.login.addItem("API key", "key")
+        self.login_box, _ = field(self.content, "PrusaLink login", self.login)
+        if d and d.adapter == "prusa" and not d.prusa_user and (d.confirmed or d.saved):
+            self.login.setCurrentIndex(1)
+        self.username = QLineEdit(d.prusa_user if d and d.prusa_user else "")
+        self.username.setPlaceholderText("Username shown in PrusaLink")
+        self.username.setMaxLength(96)
+        self.user_box, _ = field(self.content, "Local username", self.username)
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.EchoMode.Password)
         self.key.setMaxLength(256)
@@ -453,9 +463,13 @@ class Edit(Dialog):
         self.port.valueChanged.connect(self.visibility)
         self.host.textChanged.connect(self.visibility)
         self.serial.textChanged.connect(self.visibility)
+        self.login.currentIndexChanged.connect(self.login_changed)
+        self.username.textChanged.connect(self.login_changed)
         self.forget.toggled.connect(self.visibility)
         self.switch()
-        if d and d.ip and ADAPTERS[self.method.currentData()].required:
+        if self.digest() and not self.username.text() and d and d.ip:
+            self.username.setFocus()
+        elif d and d.ip and ADAPTERS[self.method.currentData()].required:
             self.key.setFocus()
         elif self.method.currentData() == "camera":
             self.url.setFocus()
@@ -540,9 +554,21 @@ class Edit(Dialog):
                 self.url.setText("http://" + self.host.text() + sample)
         self.visibility()
 
+    def digest(self):
+        return self.method.currentData() == "prusa" and self.login.currentData() == "digest"
+
+    def login_changed(self, *_):
+        self.key.clear()
+        self.visibility()
+
     def same(self):
         a = self.method.currentData()
         if not self.d or self.d.model != self.model or a != self.d.adapter:
+            return False
+        if self.digest():
+            if not self.d.prusa_user or self.username.text().strip() != self.d.prusa_user:
+                return False
+        elif self.d.prusa_user:
             return False
         try:
             target = service_location(self.host.text(), a, self.port.value() if ADAPTERS[a].port else 0)
@@ -568,11 +594,17 @@ class Edit(Dialog):
         self.refresh.setVisible(a == "mirror")
         self.adjust.setVisible(a == "mirror")
         self.serial_box.setVisible(a == "flash")
+        self.login_box.setVisible(a == "prusa")
+        self.user_box.setVisible(self.digest())
+        key_title = "PrusaLink password" if self.digest() else spec.key
         self.key_box.setVisible(bool(spec.key))
-        self.key_label.setText(spec.key + ("" if spec.required else " (optional)"))
-        self.key.setAccessibleName(spec.key)
+        self.key_label.setText(key_title + ("" if spec.required else " (optional)"))
+        self.key.setAccessibleName(key_title)
         stored = bool(self.old and self.same() and not self.forget.isChecked())
-        self.key.setPlaceholderText("Leave blank to keep existing key" if stored else "Enter " + spec.key)
+        self.key.setPlaceholderText(
+            "Leave blank to keep existing login" if stored else "Enter " + key_title
+        )
+        self.forget.setText("Forget saved password" if self.digest() else "Forget saved key")
         self.remember.setVisible(bool(spec.key))
         self.forget.setVisible(bool(self.d and self.d.saved and self.same()))
         self.url_box.setVisible(
@@ -597,6 +629,10 @@ class Edit(Dialog):
         if a.startswith("bambu"):
             self.trust.setText(
                 "Verify the printer address. The first connection remembers its certificate."
+            )
+        elif self.digest():
+            self.trust.setText(
+                "Use your local PrusaLink credentials on a trusted network. The username is kept in local settings."
             )
         elif spec.key:
             self.trust.setText(
@@ -655,14 +691,19 @@ class Edit(Dialog):
                 host if a not in ("camera", "mirror") else self.d.ip if a == "mirror" and self.d else ""
             )
             serial = self.serial.text().strip() if a == "flash" else ""
-            key = self.key.text().strip() if spec.key else ""
+            username = self.username.text().strip() if self.digest() else ""
+            if self.digest() and not username:
+                raise ValueError("Enter the username shown in PrusaLink.")
+            key = self.key.text() if self.digest() else self.key.text().strip() if spec.key else ""
             if self.forget.isChecked() and same and key:
                 raise ValueError("Uncheck Forget to replace the saved key.")
             if not key and spec.key and same and not self.forget.isChecked():
                 key = self.old
             forget = bool(same and self.forget.isChecked())
             if spec.required and not key and not forget:
-                raise ValueError("Enter the " + spec.key + " to connect.")
+                raise ValueError(
+                    "Enter the " + ("PrusaLink password" if self.digest() else spec.key) + " to connect."
+                )
             if (
                 a.startswith("bambu")
                 and key
@@ -705,6 +746,7 @@ class Edit(Dialog):
                 view_area=view_area,
                 status_area=status_area,
                 serial=serial,
+                prusa_user=username,
                 uid=self.d.uid if self.d else uuid.uuid4().hex,
                 identity=self.d.identity
                 if self.d

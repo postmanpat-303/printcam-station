@@ -397,7 +397,7 @@ class Card(QFrame):
                 t.good
                 if label_text in {"Printing", "Complete"}
                 else t.warn
-                if label_text in {"Paused", "Pausing", "Stopped"}
+                if label_text in {"Paused", "Pausing", "Stopped", "Attention"}
                 else t.bad
                 if label_text == "Error"
                 else t.muted

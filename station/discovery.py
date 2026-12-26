@@ -9,7 +9,12 @@ import time
 from .catalog import CODES, PROFILES, UNKNOWN
 from .devices import Found, private, route_prefix, token
 
-SERVICES = ["_snapmaker._tcp.local.", "_moonraker._tcp.local.", "_octoprint._tcp.local."]
+SERVICES = [
+    "_snapmaker._tcp.local.",
+    "_moonraker._tcp.local.",
+    "_octoprint._tcp.local.",
+    "_prusalink._tcp.local.",
+]
 SSDP = ("239.255.255.250", 1900)
 TYPES = {"20025": "Anycubic Kobra S1", "20030": "Anycubic Kobra X"}
 
@@ -132,7 +137,13 @@ def bonjour(service, name, host, port, props):
             friendly = alias
         port = 80
         uid = (props.get(b"sn") or b"").decode("utf8", "ignore") or name
-    elif service in SERVICES[1:]:
+    elif service == SERVICES[3]:
+        # Buddy advertises PrusaLink on TCP 80. The service alone tells us
+        # neither the exact printer model nor its owner's choice of login.
+        if port != 80:
+            return
+        return Found("PrusaLink", host, port, token("prusa", name))
+    elif service in SERVICES[1:3]:
         model = "Klipper / Moonraker" if service == SERVICES[1] else "OctoPrint"
         # A reverse proxy can serve several printer instances at one IP and port.
         raw = props.get(b"route_prefix" if service == SERVICES[1] else b"path") or b""

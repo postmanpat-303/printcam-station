@@ -247,6 +247,7 @@ class Device:
     hint: str = ""
     prefix: str = ""
     camera_slot: str = ""
+    prusa_user: str = ""
 
     def __post_init__(self):
         object.__setattr__(self, "view_area", check_area(self.view_area))
@@ -279,6 +280,12 @@ class Device:
         return ADAPTERS[self.adapter]
 
     @property
+    def access_label(self):
+        if self.adapter == "prusa":
+            return "PrusaLink login"
+        return self.link.key
+
+    @property
     def service(self):
         base = self.ip, self.adapter, self.port or self.link.port
         # Retain exactly the same OS credential identifiers for unprefixed 1.0 connections.
@@ -301,6 +308,7 @@ class Device:
                 self.hint,
                 self.prefix,
                 self.camera_slot,
+                self.prusa_user,
             )
         ):
             raise ValueError("Invalid device fields.")
@@ -339,6 +347,12 @@ class Device:
             raise ValueError("Check the selected camera or choose Automatic.")
         if self.serial and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", self.serial):
             raise ValueError("Check the serial number.")
+        if self.prusa_user and (
+            self.adapter != "prusa"
+            or not re.fullmatch(r"[a-zA-Z0-9_@.+ -]{1,96}", self.prusa_user)
+            or not self.prusa_user.strip()
+        ):
+            raise ValueError("Check your PrusaLink username.")
         if self.camera or self.adapter == "camera":
             camera_url(self.camera)
         if self.adapter == "camera" and not self.video:
@@ -354,6 +368,7 @@ class Device:
             and self.service == other.service
             and self.model == other.model
             and self.serial == other.serial
+            and self.prusa_user == other.prusa_user
         )
 
 

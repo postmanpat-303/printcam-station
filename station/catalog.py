@@ -70,9 +70,10 @@ ADAPTERS = {
     "prusa": Adapter(
         "PrusaLink",
         80,
-        "Use the local PrusaLink API key for job details. Add a separate JPEG or MJPEG camera for video.",
+        "Use your printer’s PrusaLink login or its existing API key. Add a separate local camera for video.",
         "API key",
         True,
+        "Bonjour",
     ),
     "creality": Adapter(
         "Creality LAN",

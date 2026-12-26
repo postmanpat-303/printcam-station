@@ -112,6 +112,8 @@ def advice(state, now, moved=False):
     if d.adapter == "identify":
         return "Choose the service running on your printer or print server. An external camera also works on its own."
     if state.locked:
+        if d.adapter == "prusa":
+            return "Choose your PrusaLink login method in Settings. Use the local username and password for HTTP Digest, or select API key if already configured."
         if d.adapter.startswith("bambu"):
             return "Check the printer address and LAN access code in Settings. A working Studio window is another option on Windows."
         return "Review the address and access permissions in Settings. Use a read-only key if the print service offers one."
@@ -176,6 +178,11 @@ def sanitized_report(state, now):
         f"Camera  {camera.status} ({source})",
         f"Reported camera choices  {len(state.angles)}",
         f"Print status  {status.status}",
+        *(
+            ["PrusaLink login  " + ("HTTP Digest" if d.prusa_user else "API key")]
+            if d.adapter == "prusa" and d.confirmed
+            else []
+        ),
         "Access review  " + ("required" if state.locked else "none indicated"),
         f"Consecutive retries  video {state.camera_failures}, status {state.status_failures}",
     ]
