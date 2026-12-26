@@ -7,30 +7,34 @@ from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QCheckBox, QDialog, QFileDialog, QProgressBar, QSlider, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QFileDialog, QProgressBar, QSlider, QWidget
 
-from .gcode import EXTENSIONS, Report, clock_text, inspect_file
+from .gcode import Report, clock_text, inspect_file
+from .printfile import Document, supported
 from .widgets import CutLabel, button, col, font, label, panel, recolor, row
 
 
 def choose_file(parent):
-    return QFileDialog.getOpenFileName(parent, "Inspect G-code", "", "Sliced G-code (*.gcode *.gc *.gco)")[
-        0
-    ]
+    return QFileDialog.getOpenFileName(
+        parent,
+        "Inspect a local print file",
+        "",
+        "Sliced print files (*.gcode *.gc *.gco *.3mf *.gcode.gz *.gc.gz *.gco.gz);;Sliced projects (*.3mf);;G-code (*.gcode *.gc *.gco *.gcode.gz *.gc.gz *.gco.gz)",
+    )[0]
 
 
 def dropped(mime):
     urls = mime.urls()
     if len(urls) == 1 and urls[0].isLocalFile() and not urls[0].host():
         path = urls[0].toLocalFile()
-        if not path.startswith(("//", "\\\\")) and Path(path).suffix.lower() in EXTENSIONS:
+        if supported(path):
             return path
     return ""
 
 
-def read_task(filename, out, stop):
+def read_task(filename, out, stop, plate=None):
     try:
-        result = inspect_file(filename, stop.is_set, out.put)
+        result = inspect_file(filename, stop.is_set, out.put, plate=plate, catalog=out.put)
     except InterruptedError:
         return
     except OSError:
@@ -110,12 +114,21 @@ class Inspector(QDialog):
         self.cancel = None
         self.report = None
         self.match = None
+        self.filename = None
         self.by_number = {}
         main = col(self, gap=11, margin=19)
         head = row(gap=10)
         head.addWidget(label("G-code", 21, True))
         head.addWidget(label("LOCAL FILE", 11, True, "accent", mono=True))
         head.addStretch()
+        self.plates = QComboBox()
+        self.plates.setAccessibleName("Sliced plate")
+        self.plates.activated.connect(self.select_plate)
+        self.plates.hide()
+        head.addWidget(self.plates)
+        self.abort = button("Cancel", self.cancel_read, "small", "close")
+        self.abort.hide()
+        head.addWidget(self.abort)
         head.addWidget(button("Open file", self.browse, "small", "layers"))
         main.addLayout(head)
         self.name = CutLabel(16, True)
@@ -197,8 +210,37 @@ class Inspector(QDialog):
         self.stop()
         super().done(result)
 
-    def open_file(self, path):
+    def cancel_read(self):
         self.stop()
+        self.abort.hide()
+        self.progress.hide()
+        self.details.setText("Reading cancelled")
+        self.view.display(empty="Choose another file or plate to continue")
+
+    def show_catalog(self, info):
+        self.plates.clear()
+        for plate in info.plates:
+            self.plates.addItem(f"Plate {plate}", plate)
+        self.plates.setVisible(bool(info.plates))
+        if info.plates:
+            self.plates.setCurrentIndex(self.plates.findData(info.selected))
+            count = len(info.plates)
+            self.plates.setToolTip(
+                "One sliced plate" if count == 1 else f"{count} sliced plates in this project"
+            )
+
+    def select_plate(self, index):
+        plate = self.plates.itemData(index)
+        if self.filename and plate is not None:
+            self.open_file(self.filename, plate)
+
+    def open_file(self, path, plate=None):
+        self.stop()
+        self.filename = path
+        if plate is None:
+            self.plates.hide()
+            self.plates.clear()
+        self.abort.show()
         self.name.setText(Path(path).name)
         self.details.setText("Reading slicer metadata and extrusion moves…")
         self.notes.setText("Local preview only. Nothing is sent to a printer.")
@@ -218,7 +260,10 @@ class Inspector(QDialog):
         self.out = queue.SimpleQueue()
         self.timer.start(85)
         threading.Thread(
-            target=read_task, args=(path, self.out, self.cancel), name="Local slicer preview", daemon=True
+            target=read_task,
+            args=(path, self.out, self.cancel, plate),
+            name="Local slicer preview",
+            daemon=True,
         ).start()
 
     def tick(self):
@@ -228,6 +273,10 @@ class Inspector(QDialog):
                 if isinstance(item, int):
                     self.progress.setValue(item)
                     continue
+                if isinstance(item, Document):
+                    self.show_catalog(item)
+                    continue
+                self.abort.hide()
                 self.progress.hide()
                 self.out = None
                 if isinstance(item, Report):
@@ -277,6 +326,11 @@ class Inspector(QDialog):
 
     def find_match(self):
         r = self.report
+        if r.document and r.document.plates:
+            # A project filename does not identify a particular sliced plate.
+            self.match = None
+            self.follow.hide()
+            return
         matches = []
         for state in self.owner.states.values():
             job = state.recent_job(time.monotonic())

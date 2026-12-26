@@ -5,11 +5,10 @@ from array import array
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .printfile import MAX_LINE as MAX_LINE
+from .printfile import TEXT_FILE, Document, lines, source
 from .telemetry import file_name
 
-EXTENSIONS = {".gcode", ".gco", ".gc"}
-MAX_BYTES = 512 * 1024 * 1024
-MAX_LINE = 16384
 MAX_LAYERS = 50000
 MAX_SEGMENTS = 2500000
 MAX_PER_LAYER = 75000
@@ -19,7 +18,6 @@ STATS = re.compile(r"(TOTAL_LAYER|CURRENT_LAYER)\s*=\s*(\d{1,6})\b", re.I)
 CODE = re.compile(
     r"^(?:N\d{1,10}\s*)?([GMT]\d{1,4}|SET_PRINT_STATS_INFO|ACTIVATE_EXTRUDER)(?![\d_.])", re.I
 )
-TEXT_FILE = "Choose a plain-text .gcode, .gco or .gc file."
 SCALE = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 
 
@@ -72,6 +70,7 @@ class Report:
     segments: int = 0
     partial: bool = False
     bounds: tuple = ()
+    document: Document | None = None
 
     @property
     def dialect(self):
@@ -264,30 +263,17 @@ class Parser:
         return r
 
 
-def inspect_file(path, cancelled=lambda: False, progress=None):
-    """Scan once on a worker. Bound memory, individual line lengths and total input."""
-    path = Path(path)
-    if (
-        path.suffix.casefold() not in EXTENSIONS
-        or str(path).startswith(("\\\\", "//"))
-        or not path.is_file()
-    ):
-        raise ValueError(TEXT_FILE)
-    size = path.stat().st_size
-    if not 0 < size <= MAX_BYTES:
-        raise ValueError("Choose a non-empty G-code file up to 512 MiB.")
-    parser = Parser(file_name(path.name))
-    with path.open("rb") as stream:
-        if stream.peek(4)[:4] in (b"GCDE", b"PK\x03\x04"):
-            raise ValueError("Binary G-code and archives are unsupported. " + TEXT_FILE)
-        count = 0
-        while raw := stream.readline(MAX_LINE + 1):
-            count += len(raw)
-            if len(raw) > MAX_LINE or b"\x00" in raw or count > MAX_BYTES:
-                raise ValueError("Binary or oversized G-code. " + TEXT_FILE)
-            if cancelled():
-                raise InterruptedError()
-            if progress and count % 262144 < len(raw):
-                progress(min(99, round(100 * count / size)))
-            parser.line(raw.decode("utf-8", "replace").lstrip("\ufeff \t"))
+def inspect_file(path, cancelled=lambda: False, progress=None, *, plate=None, catalog=None):
+    """Scan once on a worker. Open only the selected plate in a project."""
+    if cancelled():
+        raise InterruptedError()
+    parser = Parser(file_name(Path(path).name))
+    with source(path, plate) as (stream, info):
+        parser.report.document = info
+        if catalog:
+            catalog(info)
+        for text in lines(stream, info, cancelled, progress):
+            parser.line(text)
+    if cancelled():
+        raise InterruptedError()
     return parser.result()

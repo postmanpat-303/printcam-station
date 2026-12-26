@@ -233,7 +233,7 @@ class Main(QMainWindow):
         foot.addWidget(self.count)
         foot.addWidget(self.info, 1)
         self.code_button = button(
-            "G-code", self.open_code, "quiet", "layers", "Inspect a local G-code file  ·  Ctrl+O", 16
+            "G-code", self.open_code, "quiet", "layers", "Inspect local G-code or sliced 3MF  ·  Ctrl+O", 16
         )
         foot.addWidget(self.code_button)
         self.demo_button = button(
