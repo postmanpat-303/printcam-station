@@ -59,7 +59,9 @@ def mac():
                 "format": "UDZO",
                 "files": [str(unpacked)],
                 "symlinks": {"Applications": "/Applications"},
-                "hide_extensions": [APP.name],
+                # Hiding the extension writes FinderInfo onto the signed app.
+                # Keep the bundle unchanged between the ZIP and mounted disk.
+                "hide_extensions": [],
                 "icon": str(ROOT / "assets/icon.icns"),
                 "window_rect": ((130, 130), (680, 380)),
                 "icon_locations": {APP.name: (162, 205), "Applications": (518, 205)},
