@@ -263,3 +263,19 @@ test("every published printer profile links to a real setup route", async () => 
     assert(Object.hasOwn(routes,link.href.split("#")[1]));
   }
 });
+
+test("the desktop tour is opt-in and its chapters match the German subtitles", () => {
+  const page = data("walkthrough.html");
+  assert.match(data("index.html"), /href="walkthrough\.html"/);
+  assert.match(page, /<video[^>]+controls[^>]+preload="none"/);
+  assert.doesNotMatch(page, /autoplay/);
+  assert.match(page, /kind="subtitles" srclang="de"/);
+  const times = [...page.matchAll(/data-seconds="(\d+)"/g)].map(m => Number(m[1]));
+  const cues = [...data("walkthrough.de.vtt").matchAll(/00:00:(\d+)\.000 --> 00:00:(\d+)\.000/g)];
+  assert.equal(times.length, 8);
+  assert.deepEqual(cues.map(m => Number(m[1])), times);
+  assert.deepEqual(cues.map(m => Number(m[2])), [...times.slice(1), 48]);
+  for (const [_, file] of page.matchAll(/(?:src|poster)="([\w.-]+)"/g)) {
+    assert(existsSync(path.join(docs,file)), file);
+  }
+});

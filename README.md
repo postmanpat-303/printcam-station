@@ -10,6 +10,8 @@
 
 ## Your first camera
 
+[Watch the 48-second desktop tour](https://postmanpat-303.github.io/printcam-station/walkthrough.html) or open the [illustrated guide](GUIDE.md). The tour uses simulated prints, on-screen instructions and optional German subtitles.
+
 The [interactive connection guide](https://postmanpat-303.github.io/printcam-station/connect.html) starts with what you can already open. Choose a dashboard, slicer or camera to see the matching desktop controls. You can print your steps and share a link without entering any private details.
 
 1. **Open the app.** Choose **Stay offline** or **Allow lookups** when asked about new printer profiles. Local discovery works either way. **Try the demo** shows the controls without pairing hardware.
@@ -85,6 +87,8 @@ To check the website offline, use `node --test tests/site.cjs` with Node.js 22 o
 To take the interactive guide to an offline workshop, run `python packaging/offline_guide.py` from the checkout. Open `build/Connection guide.html` in a browser. The illustrations, paths through setup and print layout work from this single file. Links to the website and GitHub still need the internet. Developers can refresh the simulated form screenshots with `python packaging/guide.py`.
 
 ## Help improve PrintCam Station
+
+You can [test a simulated nine-printer workshop](CONTRIBUTING.md#exercise-a-whole-workshop-locally), suggest a new model or share a result from your own machine. The [contributor guide](CONTRIBUTING.md) explains how to check both video and progress, including connection recovery.
 
 [Send a printer result, bug or idea](https://github.com/postmanpat-303/printcam-station/issues/new/choose). Please tell us which model, firmware, operating system and connection method you tried. Leave out personal details, secrets, camera URLs and private network information. Contributions are welcome, especially small tests and first-hand compatibility reports.
 

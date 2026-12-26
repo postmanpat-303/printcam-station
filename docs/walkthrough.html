@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b1014">
+  <meta name="description" content="Tour PrintCam Station in 48 seconds. See the camera wall, connection preview, temperature history, layer viewer and mini wall with simulated printers.">
+  <title>48-second desktop tour · PrintCam Station</title>
+  <link rel="icon" type="image/svg+xml" href="mark.svg">
+  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="walkthrough.css">
+  <script defer src="walkthrough.js"></script>
+</head>
+<body>
+  <a class="skip" href="#chapters">Skip to text instructions</a>
+  <header class="shell">
+    <a class="wordmark" href="./"><img src="mark.svg" width="38" height="38" alt="">PrintCam Station</a>
+    <nav aria-label="Main"><a href="connect.html">Connection guide</a><a href="./#printers">Check my printer</a></nav>
+    <a class="git" href="./#downloads">Download <span aria-hidden="true">↗</span></a>
+  </header>
+  <main class="shell">
+    <div class="top">
+      <div>
+        <p class="eyebrow"><i aria-hidden="true"></i> Version 1.1 &nbsp; / &nbsp; 48 seconds</p>
+        <h1>Take a desktop tour.</h1>
+      </div>
+      <p>These are the app’s actual controls with simulated printers. The video is silent, with on-screen instructions and optional German subtitles.</p>
+    </div>
+    <div class="viewer">
+      <div class="left">
+        <video id="film" controls playsinline preload="none" width="1920" height="1080" poster="walkthrough.png" aria-label="PrintCam Station desktop walkthrough" aria-describedby="hint">
+          <source src="walkthrough.mp4" type="video/mp4">
+          <track kind="subtitles" srclang="de" label="Deutsch" src="walkthrough.de.vtt">
+          <a href="walkthrough.mp4">Open the MP4</a>
+        </video>
+        <div class="row">
+          <p id="hint">Select a chapter to jump to it.</p>
+          <a href="walkthrough.mp4" download="PrintCam-Station-1.1-Walkthrough.mp4">Save MP4 · 4.7 MB ↓</a>
+          <a href="walkthrough.de.vtt" download>Deutsch · VTT ↓</a>
+        </div>
+        <p id="notice" role="status"></p>
+        <p class="key-tip">Shortcuts shown are for Windows and Linux. On a Mac, press <kbd>F1</kbd> in the app to see your shortcuts.</p>
+      </div>
+      <section id="chapters" aria-labelledby="topics">
+        <h2 id="topics">Chapters &amp; instructions</h2>
+        <ol>
+        <li><a href="#t=0" data-seconds="0"><span>0:00</span>The camera wall</a><p>Choose Demo for four simulated prints. Each tile shows the current layer and progress.</p></li>
+        <li><a href="#t=6" data-seconds="6"><span>0:06</span>Connect a printer</a><p>Look in Discovery first. If your printer is missing, use Connect by IP and check the preview before saving. Ctrl + I opens the address form.</p></li>
+        <li><a href="#t=12" data-seconds="12"><span>0:12</span>Zoom in</a><p>Press a tile’s number to enlarge it. Zoom with the wheel and drag to inspect a detail. Press 0 to fit the picture again.</p></li>
+        <li><a href="#t=18" data-seconds="18"><span>0:18</span>Temperature history</a><p>Press D on an enlarged camera to open Printer details. Move across the temperature graph. This example shows all four U1 nozzles.</p></li>
+        <li><a href="#t=24" data-seconds="24"><span>0:24</span>Layer viewer</a><p>Open Demo layers. Drag the slider or choose Follow to return to a matching job. Use Ctrl + O to open a sliced file.</p></li>
+        <li><a href="#t=30" data-seconds="30"><span>0:30</span>Activity</a><p>Ctrl + L opens Activity. The overview highlights a paused printer. History shows when a camera connection went down and came back.</p></li>
+        <li><a href="#t=36" data-seconds="36"><span>0:36</span>Mini wall</a><p>Press Ctrl + Shift + M to open a compact view. Select one camera to enlarge it. Select it again to return to the grid.</p></li>
+        <li><a href="#t=42" data-seconds="42"><span>0:42</span>Colour themes</a><p>Ctrl + T opens the colour choices. Standard Dark is the default. The other examples show The Matrix and Synthwave.</p></li>
+        </ol>
+      </section>
+    </div>
+  </main>
+  <footer class="shell">
+    <p>PrintCam Station by <a href="https://github.com/postmanpat-303">postmanpat-303</a> · MIT licence · Developed with AI assistance</p>
+    <p><a href="connect.html">Connect a printer</a> &nbsp;·&nbsp; <a href="https://github.com/postmanpat-303/printcam-station/blob/main/NOTICES.md">Credits</a></p>
+  </footer>
+</body>
+</html>

@@ -31,6 +31,7 @@ packaged/
 !assets/demo/*.jpg
 !docs/*.png
 !docs/*.jpg
+!docs/walkthrough.mp4
 !assets/icon.png
 !assets/icon.ico
 !assets/icon.icns
