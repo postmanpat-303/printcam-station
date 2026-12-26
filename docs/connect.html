@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1014">
+  <meta name="description" content="Choose a connection for your 3D printer. A visual guide to monitoring local cameras, print servers and supported slicer windows with PrintCam Station.">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <link rel="icon" type="image/svg+xml" href="mark.svg">
+  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="connect.css">
+  <title>Connection guide · PrintCam Station</title>
+  <script defer src="connect.js"></script>
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to guide</a>
+  <header class="shell">
+    <a class="wordmark" href="https://postmanpat-303.github.io/printcam-station/"><img src="mark.svg" width="38" height="38" alt="">PrintCam Station</a>
+    <nav aria-label="More help"><a href="https://postmanpat-303.github.io/printcam-station/#printers">Printer list</a><a href="https://github.com/postmanpat-303/printcam-station/blob/main/GUIDE.md">User guide</a></nav>
+    <a class="git" href="https://postmanpat-303.github.io/printcam-station/#downloads">Download <span aria-hidden="true">↗</span></a>
+  </header>
+  <main class="shell" id="guide">
+    <div class="trail">
+      <span class="eyebrow"><i aria-hidden="true"></i> Connection guide</span>
+      <a id="restart" class="textlink" href="#start" hidden>Start over</a>
+    </div>
+    <section id="step" aria-labelledby="question">
+      <div id="copy">
+        <h1 id="question" tabindex="-1">Connect a printer.</h1>
+        <p id="description">Start with Discovery in the desktop app. You can also <a href="https://github.com/postmanpat-303/printcam-station/blob/main/COMPATIBILITY.md">read all setup instructions</a> without JavaScript.</p>
+        <div id="choices"></div>
+        <ol id="instructions" hidden></ol>
+        <p id="note" hidden></p>
+        <div id="related" hidden></div>
+        <div id="tools" hidden>
+          <a id="up" href="#start">← Back</a>
+          <button type="button" class="outline" id="copy-link" hidden>Copy guide link</button>
+          <button type="button" class="outline" id="print" hidden>Print these steps</button>
+        </div>
+        <p role="status" id="feedback"></p>
+      </div>
+      <figure id="example" hidden>
+        <button type="button" id="inspect" aria-haspopup="dialog">
+          <img id="screen" alt=""><span aria-hidden="true">⤢</span>
+        </button>
+        <figcaption id="caption"></figcaption>
+      </figure>
+    </section>
+    <div class="privacy">
+      <strong>Keep your printer details private.</strong>
+      <p>This guide never connects to a printer. Enter addresses and access codes only in the desktop app. Screenshots show simulated devices and example addresses.</p>
+    </div>
+  </main>
+  <footer class="shell">
+    <p>PrintCam Station · Free and open source · <a href="https://github.com/postmanpat-303/printcam-station">GitHub</a></p>
+    <p><a href="https://github.com/postmanpat-303/printcam-station/issues/new/choose">Report a printer</a> &nbsp;·&nbsp; <a href="https://github.com/postmanpat-303/printcam-station/blob/main/NOTICES.md">Credits</a></p>
+  </footer>
+  <dialog id="lightbox" aria-label="Example desktop screen">
+    <button id="close" type="button" aria-label="Close preview">×</button>
+    <img id="large" alt="">
+  </dialog>
+</body>
+</html>

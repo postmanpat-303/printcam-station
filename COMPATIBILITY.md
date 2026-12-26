@@ -23,6 +23,8 @@ The [verification record](docs/verification.json) tracks the date, platform, met
 
 ## Setup
 
+[Find your connection](https://postmanpat-303.github.io/printcam-station/connect.html) · [Unlisted printers](https://postmanpat-303.github.io/printcam-station/connect.html#missing) · [Troubleshoot a tile](https://postmanpat-303.github.io/printcam-station/connect.html#problem)
+
 1. **Start on your trusted local network.** Choose whether PrintCam may look up new profiles online. Select **Discovery** to rescan or change either preference. The app listens for supported announcements without walking through your network address range.
 2. **Look for a tile.** Open, compatible services may start immediately. A protected printer appears with a connection prompt. The app waits for you to verify the address and supply the required information.
 3. **If a tile is missing**, open **Add printer**. Search by model or enter a private IPv4 address. Choose **Connect by IP** to use an existing service. For a known port, enter it after the address, such as `192.168.1.50:7125`. A server may run on a different device from the printer. You can also enter a local network name such as `octopi.local`. Select **Find local IP** and review the private IPv4 result before connecting.

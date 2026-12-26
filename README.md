@@ -10,6 +10,8 @@
 
 ## Your first camera
 
+The [interactive connection guide](https://postmanpat-303.github.io/printcam-station/connect.html) starts with what you can already open. Choose a dashboard, slicer or camera to see the matching desktop controls. You can print your steps and share a link without entering any private details.
+
 1. **Open the app.** Choose **Stay offline** or **Allow lookups** when asked about new printer profiles. Local discovery works either way. **Try the demo** shows the controls without pairing hardware.
 2. **Look for a tile.** Compatible services can appear automatically. Select **Connect** if a device needs a code. If nothing appears, try **Add printer → Connect by IP**. Start with Klipper / Moonraker if your printer runs it. You can also enter a local hostname such as `octopi.local`.
 3. **Check the connection.** Use **Check and preview** to test status and camera separately. A camera-only setup is fine. If you already watch a printer through Anycubic Slicer Next or Bambu Studio on Windows, try **Slicer window**. Keep the correct tab open with video playing.
@@ -79,6 +81,8 @@ The test suite uses small fixtures, isolated settings and local loopback service
 The [download page](https://postmanpat-303.github.io/printcam-station/#downloads) can compare a file with the published SHA-256 list locally in your browser. The file stays on your device. A matching checksum confirms the bytes match the listed package. It does not provide a publisher signature.
 
 To check the website offline, use `node --test tests/site.cjs` with Node.js 22 or later. No npm dependencies are required. For a release, keep the current Pages files in place until the new binaries are public. Then run `python packaging/site.py` and `python packaging/website_release.py` and repeat the website tests. The latter script checks the public release metadata, asset digests and checksum list before updating `docs/downloads.json`.
+
+To take the interactive guide to an offline workshop, run `python packaging/offline_guide.py` from the checkout. Open `build/Connection guide.html` in a browser. The illustrations, paths through setup and print layout work from this single file. Links to the website and GitHub still need the internet. Developers can refresh the simulated form screenshots with `python packaging/guide.py`.
 
 ## Help improve PrintCam Station
 

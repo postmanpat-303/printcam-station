@@ -183,3 +183,83 @@ test("partial or stale Pages deployments leave all downloads available", async (
     assert.match(get("count").textContent, /unavailable/);
   }
 });
+
+function guide() {
+  const elements = new Map(), skip = new Element("a"), win = new Element("window");
+  const location = {hash:""};
+  const doc = {
+    createElement:tag => new Element(tag),
+    getElementById:id => { assert(elements.has(id), id); return elements.get(id); },
+    querySelector:selector => { assert.equal(selector,".skip"); return skip; }
+  };
+  const page = data("connect.html");
+  assert.doesNotMatch(page, /<(form|input|textarea)\b/);
+  assert.match(page, /connect-src 'none'/);
+  for (const [_, tag, id] of page.matchAll(/<(\w+)\s[^>]*?id="([\w-]+)"[^>]*>/g)) {
+    assert(!elements.has(id), "Duplicate ID " + id);
+    elements.set(id, new Element(tag));
+  }
+  win.scrollTo = () => {};
+  const clipboard = {writeText:async value => { clipboard.copied = value; }};
+  const context = vm.createContext({document:doc, window:win, location, navigator:{clipboard}});
+  vm.runInContext(data("connect.js"), context);
+  return {
+    routes:vm.runInContext("routes",context), get:doc.getElementById, clipboard,
+    go(ref) { location.hash = ref; win.fire("hashchange"); }
+  };
+}
+
+test("all guide pages are reachable, illustrated steps can be enlarged and shared", async () => {
+  const {routes, get, go, clipboard} = guide();
+  const visited = new Set(), pending = ["#start"];
+  while (pending.length) {
+    const ref = pending.pop();
+    if (visited.has(ref)) continue;
+    visited.add(ref);
+    const page = routes[ref.slice(1)];
+    assert(page, ref);
+    go(ref);
+    assert.equal(get("question").textContent, page.title);
+    for (const group of ["choices","related"]) {
+      for (const a of get(group).all("a")) {
+        assert.match(a.href,/^#[a-z0-9-]+$/);
+        pending.push(a.href);
+      }
+    }
+    assert(Object.hasOwn(routes,page.parent));
+    if (page.options) {
+      assert(get("example").hidden);
+      assert.equal(get("choices").children.length, page.options.length);
+      continue;
+    }
+    assert(!get("example").hidden);
+    assert(get("instructions").children.length >= 3);
+    assert(page.items.every(item => item.split("*").length % 2 === 1),ref);
+    get("inspect").fire("click");
+    assert(get("lightbox").open);
+    assert(existsSync(path.join(docs,get("large").src)));
+    assert(get("large").alt.length > 10);
+    get("close").fire("click");
+    await get("copy-link").fire("click");
+    assert.equal(clipboard.copied, "https://postmanpat-303.github.io/printcam-station/connect.html"+ref);
+  }
+  assert.equal(visited.size,Object.keys(routes).length);
+  for (const ref of ["#constructor","#toString","#unknown-device","#invalid?private"]) {
+    go(ref);
+    assert.equal(get("question").textContent, routes.start.title);
+    assert(get("tools").hidden);
+  }
+});
+
+test("every published printer profile links to a real setup route", async () => {
+  const {routes} = guide();
+  const {get} = await start();
+  for (let n=0; n<profiles.length && !get("more").hidden; n++) get("more").fire("click");
+  const rows = get("rows").children;
+  assert.equal(rows.length, profiles.length);
+  for (const row of rows) {
+    const link = row.all("a").find(a => a.href.startsWith("connect.html#"));
+    assert(link, row.querySelector("b").textContent);
+    assert(Object.hasOwn(routes,link.href.split("#")[1]));
+  }
+});

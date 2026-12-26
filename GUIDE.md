@@ -14,6 +14,8 @@ The pictures below come from that demo. Its example cross-sections illustrate th
 
 ## Get the right picture
 
+The [connection guide](https://postmanpat-303.github.io/printcam-station/connect.html) shows setup screens for the method you already use. Try [Klipper and Moonraker](https://postmanpat-303.github.io/printcam-station/connect.html#moonraker), [a slicer or manufacturer app](https://postmanpat-303.github.io/printcam-station/connect.html#brand) or [a separate network camera](https://postmanpat-303.github.io/printcam-station/connect.html#camera). Choose **Print these steps** to take the instructions to the workshop.
+
 For a new printer, start with **Discovery**. Select a printer to see what the app has received. If it asks for access, verify the address against the printer before pairing. If it never appears, see the [manual setup guide](COMPATIBILITY.md#setup).
 
 - **Choose a camera.** If the print server offers several compatible cameras, open **Camera angle** on its tile. A selected angle is remembered. Choose **Automatic** to return to the server’s available options.

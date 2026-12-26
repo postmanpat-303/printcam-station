@@ -155,6 +155,16 @@ async function enableFileCheck(version, packages) {
   byId("verify").hidden = false;
 }
 
+function setupGuide(profile) {
+  if (profile.brand === "Anycubic") return "anycubic";
+  if (profile.brand === "Bambu Lab") return "bambu";
+  return ({
+    snap:"snapmaker", moon:"moonraker", qidi:"moonraker", octo:"usb",
+    prusa:"prusalink", creality:"creality", creality2:"creality", sdcp:"sdcp",
+    flash:"flashforge", ulti:"ultimaker", camera:"camera", rrf:"duet"
+  })[profile.adapter] || "start";
+}
+
 function catalogue(entries, evidence, connections) {
   const tested = Object.keys(evidence);
   const title = p => [p.brand,p.model].join(" ");
@@ -202,14 +212,16 @@ function catalogue(entries, evidence, connections) {
     }
     help.append(create("p", p.adapter==="kobra" ? "For a direct connection, use Anycubic LAN only if LAN Mode is already on. Switching modes disconnects Anycubic Cloud and remote mobile control." : driver.guidance));
     const links=create("div","","model-links");
-    const a=create("a","View the model specification ↗");
+    const guide=create("a","Show setup steps →");
+    guide.href="connect.html#"+setupGuide(p);
+    guide.setAttribute("aria-label","Show setup steps for "+title(p));
+    links.append(guide);
+    const a=create("a","Model specification ↗");
     if (p.source.startsWith("https://")) { a.href=p.source; links.append(a); }
     const model=create("a","Link to this model");
     model.href=fragment(p);
     model.setAttribute("aria-label","Link to "+title(p));
-    const notes=create("a","Connection guide ↗");
-    notes.href=repo+"/blob/main/COMPATIBILITY.md";
-    links.append(notes,model);
+    links.append(model);
     panel.append(help,links);
     expanded.append(top,panel);
     return expanded;

@@ -1,0 +1,74 @@
+.shell{width:min(90%,1170px)}
+[hidden]{display:none!important}
+.trail,#tools,#related,.choice{display:flex;align-items:center}
+.trail{gap:20px;margin-top:clamp(34px,4vw,70px)}
+#restart{margin-left:auto;text-decoration:underline;text-underline-offset:4px}
+#step{min-height:475px;margin:20px 0 42px}
+#step.result-page{display:grid;align-items:start;gap:clamp(24px,6vw,88px);grid-template-columns:1.55fr minmax(0,1fr)}
+#copy{min-width:0}
+#question{font-size:clamp(39px,4.35vw,64px);letter-spacing:-.052em;line-height:1.07;font-weight:710;margin:16px 0}
+#question:focus{outline:none}
+.result-page #question{font-size:clamp(36px,3.55vw,53px);margin-top:0}
+#description{font-size:clamp(16px,1.35vw,19px);max-width:780px}
+#description a,#related a,#up{font-size:14px;font-weight:620;text-decoration:underline;text-underline-offset:4px}
+#choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:30px 0 0}
+#choices:empty{display:none}
+.choice{padding:21px 23px;gap:19px;border-radius:14px;background:var(--panel);border:1px solid var(--line);min-height:109px}
+.choice b,.choice small{display:block}
+.choice b{font-size:17px;font-weight:630;letter-spacing:-.32px;line-height:1.32}
+.choice small{color:var(--muted);font-size:14px;margin-top:5px;line-height:1.48}
+.choice .num,#instructions li:before{color:var(--accent);font:13px var(--mono);letter-spacing:.3px}
+.choice .forward{margin-left:auto;color:var(--muted);font-size:21px}
+.choice:hover,.choice:focus-visible{background:#102a26;border-color:var(--accent)}
+.choice:hover .forward{color:var(--accent)}
+#instructions{list-style:none;padding:0;margin:29px 0;counter-reset:guide}
+#instructions li{position:relative;padding-left:48px;line-height:1.58;margin:21px 0;counter-increment:guide}
+#instructions li:before{position:absolute;left:0;top:-2px;content:counter(guide,decimal-leading-zero);background:#14312b;width:33px;height:33px;border-radius:8px;display:grid;place-items:center}
+#instructions strong{color:var(--accent);font-weight:600}
+#note{border-left:3px solid #91baff;background:#162030;border-radius:0 10px 10px 0;padding:16px 18px;font-size:14px;color:#d0def0}
+#related{flex-wrap:wrap;gap:12px 22px;margin-top:24px}
+#tools{margin-top:30px;border-top:1px solid var(--line);padding-top:21px;gap:12px;flex-wrap:wrap}
+#tools a{margin-right:auto;min-width:75px}
+#tools button{padding:9px 14px;font-size:13px;font-weight:590}
+#feedback{font-size:14px;color:var(--accent);margin-top:12px;overflow-wrap:anywhere}
+#example{padding:16px;background:linear-gradient(150deg,#1d302d,#10161b);border:1px solid #344640;border-radius:20px}
+#inspect{display:block;border:0;border-radius:11px;width:100%;padding:0;position:relative;cursor:zoom-in;background:transparent}
+#screen{border-radius:11px;width:100%;display:block}
+#inspect span{font-size:24px;line-height:35px;position:absolute;right:4px;top:3px;width:35px;border-radius:8px;background:#1f3a34;color:#d0f9ee}
+#caption{display:block;color:var(--muted);padding:14px 5px 0;font:12px/1.6 var(--mono)}
+.privacy{display:grid;grid-template-columns:minmax(200px,1fr) 2fr;gap:30px;margin:54px auto 28px;border-top:1px solid var(--line);padding:24px 0 0;color:var(--ink);font-size:14px}
+.privacy strong{font-weight:600}
+@media(max-width:890px){
+  #step.result-page{grid-template-columns:1fr}
+  #example{width:min(100%,520px);justify-self:center}
+  #choices{grid-template-columns:1fr}
+  .choice{padding:17px;gap:16px;min-height:92px}
+  .privacy{display:block;margin:32px 0}
+  .privacy p{margin-top:6px}
+}
+@media(max-width:560px){
+  header{gap:8px}
+  .git span,.choice .num{display:none}
+  .wordmark{font-size:16px}
+  .wordmark img{width:26px;height:26px}
+  .trail{gap:6px}
+  #restart{font-size:13px}
+  #instructions li{font-size:15px;padding-left:39px}
+  #instructions li:before{width:28px;height:28px;font-size:12px}
+  #tools a{width:100%;margin-bottom:5px}
+  #tools button{font-size:12px;padding:8px 10px}
+  #example{padding:10px}
+}
+@media print{
+  :root{color-scheme:light;--bg:white;--ink:#13191f;--muted:#273845;--accent:#175442;--panel:white;--line:#c0ccd0}
+  body{color:#151c21;background:white;font-size:11pt}
+  body:before,header,#restart,#related,#tools,#feedback,#example,footer,dialog,.skip{display:none!important}
+  .shell{width:100%}
+  #step.result-page,.privacy{display:block;min-height:0}
+  .trail{margin:0}
+  #question,.result-page #question{font-size:23pt}
+  #description{font-size:12pt}
+  #note{background:white;color:#1b3341;border-color:#1b3341}
+  #instructions li:before{background:white}
+  .privacy{margin-top:24px;padding-top:12px}
+}
