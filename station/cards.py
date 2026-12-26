@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QFrame, QMenu, QProgressBar, QSizePolicy, QWidget
 
 from .devices import expected_video
+from .lens import MAX_ZOOM, Lens
 from .mirror import WINDOWS, Mirror
 from .state import State as State
 from .widgets import CutLabel, button, col, font, glyph, label, row
@@ -36,6 +37,9 @@ class View(QWidget):
         self.hover = False
         self.mirroring = False
         self.target = False
+        self.lens = Lens()
+        self.grab_point = None
+        self.suppress_toggle = False
 
     def open_settings(self):
         self.card.owner.edit(self.card.state.d.uid)
@@ -70,11 +74,7 @@ class View(QWidget):
         self.action.setText(action)
         self.action.setVisible(bool(action))
         self.arrange_action()
-        self.setToolTip(
-            note
-            if not picture or badge == "Stale"
-            else ("Back to wall" if self.card.owner.zoom else "Click to enlarge")
-        )
+        self.setToolTip(note if not picture or badge == "Stale" else self.view_tip())
         self.update()
 
     def paintEvent(self, event):
@@ -91,11 +91,21 @@ class View(QWidget):
             return
         if self.pix:
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            size = self.pix.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
-            p.drawPixmap(
-                QRect((w - size.width()) // 2, (h - size.height()) // 2, size.width(), size.height()),
-                self.pix,
-            )
+            frame = self.lens.bounds(self.size(), self.pix.size())
+            shown = frame.intersected(QRectF(self.rect()))
+            if frame.isValid() and shown.isValid():
+                # Crop the source rectangle before scaling, even on a 4K monitor.
+                factor = self.pix.width() / frame.width()
+                p.drawPixmap(
+                    shown,
+                    self.pix,
+                    QRectF(
+                        (shown.x() - frame.x()) * factor,
+                        (shown.y() - frame.y()) * factor,
+                        shown.width() * factor,
+                        shown.height() * factor,
+                    ),
+                )
             if self.badge == "Stale":
                 p.fillRect(self.rect(), QColor(0, 0, 0, 108))
             p.setPen(Qt.PenStyle.NoPen)
@@ -150,9 +160,75 @@ class View(QWidget):
         self.update()
         super().leaveEvent(e)
 
+    def view_tip(self):
+        if not self.card.owner.zoom:
+            return "Click to enlarge"
+        if self.lens.factor == 1:
+            return "Scroll to zoom in. Click to return to the wall."
+        return "Drag to pan. Double-click to fit. Esc returns to the wall."
+
+    def closeup(self):
+        return bool(self.card.owner.zoom and self.pix and not self.mirroring)
+
+    def magnify(self, factor, point=None):
+        if not self.closeup():
+            return
+        self.lens.scale(self.size(), self.pix.size(), factor, point)
+        self.grab_point = None
+        self.setCursor(Qt.OpenHandCursor if self.lens.factor > 1 else Qt.PointingHandCursor)
+        self.setToolTip(self.view_tip())
+        self.card.zoom_buttons()
+        self.update()
+
+    def reset_lens(self):
+        self.lens = Lens()
+        self.grab_point = None
+        self.setCursor(Qt.PointingHandCursor)
+        self.update()
+
+    def wheelEvent(self, e):
+        if not self.closeup() or not e.angleDelta().y():
+            super().wheelEvent(e)
+            return
+        delta = max(-4, min(4, e.angleDelta().y() / 120))
+        self.magnify(1.25**delta, e.position())
+        e.accept()
+
+    def mousePressEvent(self, e):
+        self.suppress_toggle = False
+        if (
+            e.button() == Qt.LeftButton
+            and self.lens.factor > 1
+            and self.closeup()
+            and not QRect(self.width() - 41, 9, 32, 31).contains(e.position().toPoint())
+        ):
+            self.grab_point = e.position()
+            self.setCursor(Qt.ClosedHandCursor)
+            self.suppress_toggle = True
+        e.accept()
+
+    def mouseMoveEvent(self, e):
+        if self.grab_point is not None and e.buttons() & Qt.LeftButton and self.closeup():
+            self.lens.pan(self.size(), self.pix.size(), e.position() - self.grab_point)
+            self.grab_point = e.position()
+            self.update()
+        else:
+            super().mouseMoveEvent(e)
+
+    def mouseDoubleClickEvent(self, e):
+        if e.button() == Qt.LeftButton and self.lens.factor > 1:
+            self.suppress_toggle = True
+            self.magnify(0)
+            e.accept()
+
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
-            self.card.toggle()
+            self.grab_point = None
+            if self.lens.factor > 1:
+                self.setCursor(Qt.OpenHandCursor)
+            if not self.suppress_toggle:
+                self.card.toggle()
+            self.suppress_toggle = False
 
     def keyPressEvent(self, e):
         if e.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
@@ -179,6 +255,16 @@ class Card(QFrame):
         self.name.setText(state.d.name)
         self.name.setAccessibleName(state.d.name)
         line.addWidget(self.name, 1)
+        self.zoom_tools = QWidget()
+        controls = row(self.zoom_tools, 3)
+        self.smaller = button("", lambda: self.view.magnify(0.8), "icon", "smaller", "Zoom out  ·  -")
+        self.fit = button("1×", lambda: self.view.magnify(0), "quiet", "", "Fit the camera  ·  0")
+        self.fit.setFixedWidth(61)
+        self.bigger = button("", lambda: self.view.magnify(1.25), "icon", "bigger", "Zoom in  ·  +")
+        for control in self.smaller, self.fit, self.bigger:
+            controls.addWidget(control)
+        self.zoom_tools.hide()
+        line.addWidget(self.zoom_tools)
         self.pill = label("", 12, True)
         line.addWidget(self.pill)
         self.insights = button(
@@ -245,8 +331,10 @@ class Card(QFrame):
         self.insights.setAccessibleName("Printer details for " + self.state.d.name)
         tip = "Back to wall" if back else "Enlarge camera"
         self.view.setAccessibleName("Back to wall" if back else "Enlarge " + self.state.d.name)
+        if not back:
+            self.view.reset_lens()
         if self.view.pix:
-            self.view.setToolTip(tip)
+            self.view.setToolTip(self.view.view_tip())
         if self.owner.demo:
             self.options.setProperty("glyph", "restore" if back else "expand")
             self.options.setToolTip(tip)
@@ -257,6 +345,18 @@ class Card(QFrame):
 
     def toggle(self):
         self.owner.toggle(self.state.d.uid)
+
+    def zoom_buttons(self):
+        visible = self.view.closeup()
+        self.zoom_tools.setVisible(visible)
+        if not visible:
+            if self.view.lens.factor > 1:
+                self.view.reset_lens()
+            return
+        value = self.view.lens.factor
+        self.fit.setText(f"{value:.2f}".rstrip("0").rstrip(".") + "×")
+        self.smaller.setEnabled(value > 1)
+        self.bigger.setEnabled(value < MAX_ZOOM)
 
     def details(self):
         self.owner.show_details(self.state.d.uid)
@@ -491,3 +591,4 @@ class Card(QFrame):
         self.bar.setValue(int(10 * pct) if pct is not None else 0)
         self.bar.setVisible(pct is not None)
         self.view.apply(badge, note, symbol, action, state.picture)
+        self.zoom_buttons()

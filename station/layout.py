@@ -105,6 +105,7 @@ GROUPS = (
         "Camera wall",
         (
             ("1 to 9", "Enlarge a tile on the current page"),
+            ("+ / - / 0", "Zoom a direct camera or fit it again. Drag to pan."),
             ("Left / Right", "Change page or step through enlarged cameras"),
             ("Space", "Enlarge a focused camera or return to the wall"),
             ("Esc", "Go back, leave full screen or exit the demo"),
@@ -141,7 +142,7 @@ class Shortcuts(Dialog):
         super().__init__(owner, "Keyboard shortcuts", 580, 738)
         for title, shortcuts in GROUPS:
             box = panel()
-            contents = col(box, 8, 13)
+            contents = col(box, 7, 13)
             contents.addWidget(label(title, 15, True))
             for key, action in shortcuts:
                 line = row()

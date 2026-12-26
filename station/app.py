@@ -100,6 +100,10 @@ class Main(QMainWindow):
         self.shortcut("Ctrl+O", self.open_code)
         self.shortcut("Ctrl+L", self.show_activity)
         self.shortcut("Ctrl+Shift+M", self.mini_wall)
+        self.shortcut("+", lambda: self.magnify_camera(1.25))
+        self.shortcut("=", lambda: self.magnify_camera(1.25))
+        self.shortcut("-", lambda: self.magnify_camera(0.8))
+        self.shortcut("0", lambda: self.magnify_camera(0))
         self.shortcut("Ctrl+S", self.capture_current)
         self.shortcut("Ctrl+Shift+S", self.wall_photo)
         self.shortcut("Ctrl+Shift+A", self.arrange)
@@ -454,6 +458,10 @@ class Main(QMainWindow):
         for tile in self.tiles:
             if tile.state.d.uid == (previous or uid):
                 tile.view.setFocus()
+
+    def magnify_camera(self, factor):
+        if self.zoom and len(self.tiles) == 1:
+            self.tiles[0].view.magnify(factor)
 
     def open_position(self, index):
         states = self.current
