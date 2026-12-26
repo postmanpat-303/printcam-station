@@ -22,13 +22,14 @@ from . import demo, mirror
 from .activity import Activity
 from .cards import Card
 from .catalog import MODEL_COUNT, PROFILES, ROOT
-from .devices import Wall, same_endpoint
+from .devices import Wall, expected_video, same_endpoint
 from .dialogs import About, Appearance, Edit, Models, Scan, confirm
 from .discovery import Discovery
 from .finder import Finder, Permission
 from .klipper import PRIMARY
 from .monitor import Monitor
 from .notification import Desktop
+from .recording import CaptureDialog, Recordings
 from .settings import Store
 from .smart import Assistant, Library, valid_name
 from .state import State
@@ -69,6 +70,7 @@ class Main(QMainWindow):
         self.activity = Activity()
         self.simulation = Activity()
         self.desktop = Desktop(self)
+        self.media = Recordings(self)
         self.alert_key = None
         self.loading = 0
         self.last = 0
@@ -93,6 +95,7 @@ class Main(QMainWindow):
         self.shortcut("Ctrl+I", self.ip_connect)
         self.shortcut("Ctrl+O", self.open_code)
         self.shortcut("Ctrl+L", self.show_activity)
+        self.shortcut("Ctrl+S", self.capture_current)
         self.shortcut("Ctrl+R", self.discovery)
         if self.demo:
             self.samples = demo.make()
@@ -140,6 +143,13 @@ class Main(QMainWindow):
             "Close the offline demo" if self.offline else "Return to your cameras",
         )
         self.demo_exit.hide()
+        self.rec_button = button("", self.media.manage, "small", "video", "Manage recordings", 16)
+        self.rec_button.setStyleSheet(
+            "QPushButton {color:#ffd2d6;background:#541f2d;border:1px solid #e87789;} QPushButton:hover {border-color:#ffccd4;}"
+        )
+        self.rec_button.setProperty("ink", "#ff9aac")
+        self.rec_button.hide()
+        bar.addWidget(self.rec_button)
         bar.addWidget(self.demo_exit)
         self.find = button(
             "Discovery", self.discovery, "", "scan", "Find printers and manage discovery  ·  Ctrl+R"
@@ -321,6 +331,7 @@ class Main(QMainWindow):
             self.zoom = None
         key = (tuple(s.d.uid for s in states), self.page, self.zoom, cap, self.demo, self.width() < 980)
         self.find.setText("Discovery" if self.width() > 765 else "")
+        self.name.setVisible(not self.media.live or self.width() >= 840)
         self.code_button.setText("G-code" if self.width() > 900 else "")
         self.update_bell()
         if self.width() <= 765:
@@ -570,6 +581,26 @@ class Main(QMainWindow):
                 self.edit(uid)
             elif dlg.target == "reconnect":
                 self.reconnect(uid)
+            elif dlg.target == "capture":
+                self.capture(uid)
+
+    def capture_current(self):
+        if self.demo or self.offline:
+            return
+        focus = QApplication.focusWidget()
+        tile = next((x for x in self.tiles if focus and (x is focus or x.isAncestorOf(focus))), None)
+        if tile or len(self.tiles) == 1:
+            self.capture((tile or self.tiles[0]).state.d.uid)
+        else:
+            self.message("Select a camera first or open its menu for Photo and time-lapse.")
+
+    def capture(self, uid):
+        if self.demo or self.offline or uid not in self.states:
+            return
+        if not expected_video(self.states[uid].d):
+            self.message("Capture needs a direct camera feed.")
+            return
+        self.open_dialog(CaptureDialog(self, uid))
 
     def focus_camera(self, uid):
         for i, state in enumerate(self.current):
@@ -700,7 +731,10 @@ class Main(QMainWindow):
         ):
             self.message("Check your system credential store to remove the previous key.", 12)
         self.wall.set_device(chosen)
+        if old:
+            self.media.stop(d.uid, "Printer settings changed")
         if old and not old.d.same_secret_target(chosen):
+            self.media.last.pop(d.uid, None)
             self.reset_history(d.uid)
         elif old and (old.d.camera_slot, old.d.camera, old.d.video) != (
             chosen.camera_slot,
@@ -730,6 +764,8 @@ class Main(QMainWindow):
         if not self.store.readonly and not self.store.vault.remove(d):
             self.message("Check your system credential store to remove the previous key.")
         self.wall.forget(d)
+        self.media.stop(uid, "Printer removed")
+        self.media.last.pop(uid, None)
         self.reset_history(uid)
         self.secrets.pop(uid, None)
         self.moves.pop(uid, None)
@@ -754,6 +790,7 @@ class Main(QMainWindow):
             return
         d = replace(old.d, camera_slot=slot).validation(mirror.WINDOWS)
         self.activity.new_angle(uid)
+        self.media.stop(uid, "Camera angle changed")
         self.activity.record(uid, "angle", time.monotonic(), datetime.now())
         self.wall.set_device(d)
         self.connect_device(d)
@@ -852,6 +889,8 @@ class Main(QMainWindow):
                     self.wall.set_device(state.d)
                     self.save()
                 state.update(events)
+        if self.media.live and not self.media.closing:
+            self.media.tick(now)
         if self.demo and now - self.loading >= 1:
             self.loading = now
             demo.update(self.samples, int(now) % 120)
@@ -921,6 +960,9 @@ class Main(QMainWindow):
                 )
 
     def closeEvent(self, event):
+        if self.media.wait_on_close():
+            event.ignore()
+            return
         self.desktop.close()
         self.assistant.consent(False)
         if self.inspector:

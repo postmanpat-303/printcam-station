@@ -45,6 +45,10 @@ TITLES = {
     "moved": "New address to review",
     "identify": "Choose a connection",
     "angle": "Camera angle changed",
+    "photo": "Photo saved",
+    "recording": "Time-lapse started",
+    "recorded": "Time-lapse saved",
+    "capture_error": "Check recording folder and disk space",
 }
 HINTS = {
     "error": "Check the printer display for the reported fault.",
@@ -79,6 +83,10 @@ SEVERITY = {
     "moved": ("warn", "lan"),
     "identify": ("secondary", "search"),
     "angle": ("secondary", "cam"),
+    "photo": ("good", "picture"),
+    "recording": ("secondary", "video"),
+    "recorded": ("good", "reel"),
+    "capture_error": ("bad", "warning"),
 }
 
 

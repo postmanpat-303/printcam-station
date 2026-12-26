@@ -6,6 +6,7 @@ from datetime import datetime
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QProgressBar
 
+from .devices import expected_video
 from .diagnostics import advice, checks, duration, eta, sanitized_report, temp
 from .trends import Trends
 from .widgets import CutLabel, Dialog, badge, button, col, glyph, label, panel, row
@@ -98,6 +99,11 @@ class Details(Dialog):
         self.copy.setVisible(not self.demo)
         self.actions.addWidget(self.copy)
         self.actions.addStretch()
+        self.capture = button(
+            "", lambda: self.take("capture"), "icon", "video", "Photo and time-lapse  ·  Ctrl+S"
+        )
+        self.actions.addWidget(self.capture)
+        self.capture.setVisible(not self.demo and not owner.offline and expected_video(d))
         self.retry = button("Reconnect", lambda: self.take("reconnect"), "", "retry")
         self.edit = button("Settings", lambda: self.take("edit"), "", "settings")
         self.actions.addWidget(self.retry)

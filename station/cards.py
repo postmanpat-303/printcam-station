@@ -7,6 +7,7 @@ from PySide6.QtCore import QPoint, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QFrame, QMenu, QProgressBar, QSizePolicy, QWidget
 
+from .devices import expected_video
 from .mirror import WINDOWS, Mirror
 from .state import State as State
 from .widgets import CutLabel, button, col, font, glyph, label, row
@@ -114,6 +115,12 @@ class View(QWidget):
             p.drawEllipse(QRectF(20, 18, 7, 7))
             p.setPen(QColor("#ffffff"))
             p.drawText(33, 26, value)
+            if self.card.state.d.uid in self.card.owner.media.live:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor("#812337"))
+                p.drawRoundedRect(QRectF(16 + width, 10, 47, 23), 6, 6)
+                p.setPen(QColor("#ffffff"))
+                p.drawText(28 + width, 26, "REC")
             if self.hover or self.hasFocus() or self.card.owner.zoom:
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(3, 6, 12, 205))
@@ -178,6 +185,10 @@ class Card(QFrame):
             "", self.details, "icon", "activity", "Printer details and temperatures  ·  D", 18
         )
         line.addWidget(self.insights)
+        self.capture_button = button(
+            "", self.capture, "icon", "video", "Photo and time-lapse  ·  Ctrl+S", 18
+        )
+        line.addWidget(self.capture_button)
         self.angle_button = button("", self.angle_menu, "icon", "cam", "Choose camera angle", 17)
         line.addWidget(self.angle_button)
         self.angle_button.hide()
@@ -250,6 +261,9 @@ class Card(QFrame):
     def details(self):
         self.owner.show_details(self.state.d.uid)
 
+    def capture(self):
+        self.owner.capture(self.state.d.uid)
+
     def populate_angles(self, menu):
         state = self.state
         current = dict(state.angles).get(state.active_slot)
@@ -284,6 +298,8 @@ class Card(QFrame):
         ]
         if self.state.d.model in self.owner.model_names and not self.state.d.profile.brand:
             actions.append(("print", "Choose model", lambda: self.owner.pick(uid)))
+        if expected_video(self.state.d) and not self.owner.offline:
+            actions.insert(2, ("video", "Photo and time-lapse…", self.capture))
         if self.state.d.hint and self.state.d.adapter != "identify":
             actions.append(
                 ("search", "Model details", lambda: self.owner.find_model(self.state.d.hint, self.state.d))
@@ -442,6 +458,9 @@ class Card(QFrame):
         allow_angles = bool((len(state.angles) > 1 or d.camera_slot) and d.video and not self.owner.demo)
         self.angle_button.setVisible(allow_angles)
         self.insights.setVisible(bool(self.owner.zoom) or self.width() >= (500 if allow_angles else 435))
+        self.capture_button.setVisible(
+            bool(self.owner.zoom) and not self.owner.offline and not self.owner.demo and expected_video(d)
+        )
         if allow_angles:
             selected = dict(state.angles).get(state.active_slot or d.camera_slot, "")
             tip = "Choose camera angle" + (" · " + selected if selected else "")
