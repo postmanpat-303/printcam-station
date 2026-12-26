@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QFileDialog, QProgr
 from .gcode import Report, clock_text, inspect_file
 from .pathview import Traces
 from .printfile import Document, supported
+from .smart import sliced_model
 from .widgets import CutLabel, button, col, glyph, label, panel, recolor, row
 
 
@@ -74,6 +75,9 @@ class Inspector(QDialog):
         self.abort = button("Cancel", self.cancel_read, "small", "close")
         self.abort.hide()
         head.addWidget(self.abort)
+        self.profile = button("Printer profile", self.review_profile, "small", "search")
+        self.profile.hide()
+        head.addWidget(self.profile)
         head.addWidget(button("Open file", self.browse, "small", "layers"))
         main.addLayout(head)
         self.name = CutLabel(16, True)
@@ -187,6 +191,7 @@ class Inspector(QDialog):
             self.open_file(path)
 
     def stop(self):
+        self.profile.hide()
         if self.cancel:
             self.cancel.set()
         self.timer.stop()
@@ -287,6 +292,11 @@ class Inspector(QDialog):
 
     def display(self, r):
         self.report = r
+        model = sliced_model(r.machine, self.owner.assistant.library)
+        self.profile.setVisible(bool(model) and not (self.owner.demo or self.owner.offline))
+        self.profile.setToolTip(
+            f"Review {model} in local printer setup. This does not start a search online."
+        )
         if r.bounds:
             x, y, right, top = r.bounds
             self.view.bed = QRectF(x, -top, right - x, top - y)
@@ -339,6 +349,13 @@ class Inspector(QDialog):
         self.slider.setEnabled(len(r.layers) > 1)
         self.render_layer(0)
         self.next_match = 0
+
+    def review_profile(self):
+        if self.report and not (self.owner.demo or self.owner.offline):
+            model = sliced_model(self.report.machine, self.owner.assistant.library)
+            if model:
+                self.set_playing(False)
+                self.owner.find_model(model, from_slice=True)
 
     def manual(self, *_):
         self.set_playing(False)

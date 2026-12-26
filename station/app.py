@@ -33,7 +33,7 @@ from .mosaic import WallPhoto
 from .notification import Desktop
 from .recording import CaptureDialog, Recordings
 from .settings import Store
-from .smart import Assistant, Library, valid_name
+from .smart import Assistant, Library, valid_query
 from .state import State
 from .themes import DEFAULT_THEME, THEMES
 from .widgets import CutLabel, badge, button, col, glyph, icon_mark, label, panel, recolor, row
@@ -551,10 +551,10 @@ class Main(QMainWindow):
             if d.hint:
                 self.assistant.request(d.hint)
 
-    def find_model(self, query="", d=None):
+    def find_model(self, query="", d=None, *, from_slice=False):
         if self.demo:
             return
-        dialog = Finder(self, query, d)
+        dialog = Finder(self, query, d, from_slice=from_slice)
         if not self.open_dialog(dialog):
             return
         name = (dialog.fact.name if dialog.fact else dialog.query)[:64]
@@ -567,7 +567,7 @@ class Main(QMainWindow):
                 self.layout_wall(force=True)
             return
         if dialog.selected:
-            self.choose(dialog.selected, d, suggested=name if valid_name(name) else "")
+            self.choose(dialog.selected, d, suggested=name if valid_query(name) else "")
 
     def open_dialog(self, d):
         for tile in self.tiles:

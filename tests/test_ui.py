@@ -12,6 +12,7 @@ from station.devices import Found, Wall
 from station.dialogs import Appearance, Edit, Models
 from station.finder import Finder, Permission
 from station.settings import Store
+from station.smart import Facts, Result
 from station.themes import DEFAULT_THEME, THEMES
 
 
@@ -137,6 +138,52 @@ class WallUITests(unittest.TestCase):
         self.assertIsNone(welcome.decision)
         welcome.reject()
         self.assertIsNone(welcome.decision)
+
+    def test_new_slicer_profile_recommends_a_check_without_connecting(self):
+        model = "Sovol SV97 Plus"
+        result = Facts(model, "OrcaSlicer", flavor="Klipper G-code")
+        self.w.assistant.results[model] = Result(result)
+        with patch("station.app.Monitor.start") as start:
+            finder = Finder(self.w, model)
+            self.assertEqual(finder.methods.currentData(), "Klipper / Moonraker")
+            self.assertIn("Check", finder.note.text())
+            self.assertIsNone(finder.selected)
+            finder.methods.setCurrentIndex(finder.methods.findData("OctoPrint"))
+            self.assertIn("OctoPrint", finder.note.text())
+            finder.apply()
+            self.assertEqual(finder.selected, "OctoPrint")
+            start.assert_not_called()
+
+    def test_marlin_profile_requires_user_service_and_cloud_setup_wins_on_windows(self):
+        for model, flavor, expected in (
+            ("Sovol SV96", "Marlin 2 G-code", ""),
+            ("Anycubic Kobra 88", "Klipper G-code", "Anycubic Slicer Next"),
+            ("Bambu Lab XL88", "Klipper G-code", "Bambu Studio"),
+        ):
+            self.w.assistant.results[model] = Result(Facts(model, "OrcaSlicer", flavor=flavor))
+            with patch("station.finder.mirror.WINDOWS", True):
+                finder = Finder(self.w, model)
+                self.assertEqual(finder.methods.currentData(), expected)
+                self.assertEqual(finder.go.isEnabled(), bool(expected))
+                if not expected:
+                    self.assertIn("Marlin", finder.note.text())
+                finder.reject()
+
+    def test_slice_reviews_locally_even_with_online_lookup_allowed(self):
+        self.w.assistant.consent(True)
+        self.addCleanup(self.w.assistant.consent, False)
+        with patch.object(self.w.assistant, "request") as ask:
+            finder = Finder(self.w, "Snapmaker U1", from_slice=True)
+            self.assertEqual(finder.fact.name, "Snapmaker U1")
+            self.assertEqual(finder.methods.currentData(), "Snapmaker U1")
+            finder.reject()
+            finder = Finder(self.w, "Sovol SV97 Plus", from_slice=True)
+            self.assertIsNone(finder.fact)
+            self.assertIn("No local match", finder.summary.text())
+            ask.assert_not_called()
+            finder.search()
+            ask.assert_called_once_with("Sovol SV97 Plus", True)
+            finder.reject()
 
     def test_wall_fill_and_last_page(self):
         with patch("station.app.Monitor.start") as start:

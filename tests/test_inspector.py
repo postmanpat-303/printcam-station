@@ -46,6 +46,20 @@ class InspectorTests(unittest.TestCase):
         self.assertIsNone(self.v.out)
         self.assertFalse(self.v.abort.isVisible())
 
+    def test_review_only_explicit_slice_model_without_automatic_lookup(self):
+        path = self.root / "private.gcode"
+        path.write_bytes(b"; printer_model = Snapmaker U1\n" + G1)
+        with patch.object(self.w, "offline", False), patch.object(self.w, "find_model") as find:
+            self.v.open_file(path)
+            self.finish()
+            self.assertTrue(self.v.profile.isVisible())
+            find.assert_not_called()
+            self.v.profile.click()
+            find.assert_called_once_with("Snapmaker U1", from_slice=True)
+            self.v.open_file(self.file)
+            self.assertFalse(self.v.profile.isVisible())
+            self.finish()
+
     def test_select_switch_invalid_and_recover_within_project(self):
         self.v.open_file(self.file)
         self.finish()

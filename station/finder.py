@@ -49,7 +49,7 @@ class Permission(Dialog):
 
 
 class Finder(Dialog):
-    def __init__(self, owner, query="", d=None):
+    def __init__(self, owner, query="", d=None, *, from_slice=False):
         super().__init__(owner, "Find a printer profile", 590, 610)
         self.device = d
         self.assistant = owner.assistant
@@ -119,7 +119,20 @@ class Finder(Dialog):
         self.finished.connect(lambda: self.timer.stop())
         self.edit.textChanged.connect(self.changed)
         self.reset_choices()
-        if query:
+        if from_slice and query:
+            # A local project can supply an untrusted printer_model comment.
+            # Opening the profile is offline even when discovery may go online.
+            self.query = query
+            result = self.assistant.library.search(query, lambda: False)
+            self.present(result)
+            self.summary.setText(
+                "Local match for the printer model in your slice. Check it matches your machine."
+                if self.fact
+                else "Model from the slice. No local match. Select Look up to check public profiles."
+                if self.assistant.online
+                else "Model from the slice. No local match. You can still choose a connection below."
+            )
+        elif query:
             self.request(False)
         self.edit.setFocus()
 
@@ -183,6 +196,9 @@ class Finder(Dialog):
         result = self.assistant.results.get(self.query)
         if not result:
             return
+        self.present(result)
+
+    def present(self, result):
         self.shown = result
         self.timer.stop()
         self.find.setEnabled(True)
@@ -248,25 +264,39 @@ class Finder(Dialog):
                 (key for key, adapter in GENERIC.items() if adapter == fact.adapter),
                 UNLISTED.get(fact.adapter, ""),
             )
+        elif fact and fact.source == "OrcaSlicer" and fact.flavor.casefold() == "klipper g-code":
+            selected = "Klipper / Moonraker"
         self.methods.setCurrentIndex(max(0, self.methods.findData(selected)))
-        note = "G-code flavour alone cannot confirm a camera or network service. Select the connection you use and try Check before saving."
-        if selected in WINDOW_MODES:
-            note = (
-                "Keep your usual printer settings. In Windows you can show the camera from the open slicer."
-            )
-        elif included:
-            note = PROFILES[fact.name].evidence
-        elif fact and fact.adapter:
-            note = ADAPTERS[fact.adapter].guidance + " " + note
-        self.note.setText(note)
         self.go.setText("Continue")
         self.validate()
 
     def validate(self, *_):
         if self.device and self.device.adapter != "identify":
             self.go.setEnabled(bool(self.fact))
+            return
+        selected = self.methods.currentData()
+        self.go.setEnabled(bool(selected))
+        if selected in WINDOW_MODES:
+            note = (
+                "Keep your usual printer settings. In Windows you can show the camera from the open slicer."
+            )
+        elif selected and PROFILES[selected].brand:
+            note = PROFILES[selected].evidence
+        elif (
+            selected == "Klipper / Moonraker"
+            and self.fact
+            and self.fact.flavor.casefold() == "klipper g-code"
+        ):
+            note = "The profile uses Klipper G-code. Check that the printer runs Moonraker and use Check to test status and camera before saving."
+        elif selected:
+            note = ADAPTERS[PROFILES[selected].adapter].guidance
+        elif self.fact and self.fact.flavor.casefold().startswith("marlin"):
+            note = "For Marlin, choose an existing OctoPrint server or a Marlin report stream. A network camera can work on its own."
         else:
-            self.go.setEnabled(bool(self.methods.currentData()))
+            note = (
+                "Use a service your printer already provides. You can check the connection before saving."
+            )
+        self.note.setText(note)
 
     def apply(self):
         if self.go.isEnabled():

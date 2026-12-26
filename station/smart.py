@@ -133,6 +133,32 @@ def valid_name(value):
     return isinstance(value, str) and bool(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_ .()+-]{0,87}", value))
 
 
+def valid_query(value):
+    """Network addresses belong to local setup, never to the profile worker."""
+    return (
+        valid_name(value)
+        and len(norm(value)) >= 2
+        and not value.rstrip(".").casefold().endswith(".local")
+        and not re.search(r"(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)", value)
+    )
+
+
+def sliced_model(value, library):
+    """Recognise only a model field. Never search for a job or a preset name."""
+    if (
+        not valid_query(value)
+        or len(value) > 64
+        or value.casefold().endswith((".gcode", ".gc", ".gco", ".3mf", ".stl", ".gz", ".ini", ".json"))
+    ):
+        return ""
+    known = library.known(value)
+    if known:
+        return known.name
+    if manufacturer(value) and re.search(r"\d", value):
+        return value
+    return ""
+
+
 def safe_path(path):
     if not isinstance(path, str) or not path.startswith("machine/") or not path.endswith(".json"):
         return False
@@ -486,7 +512,7 @@ class Library:
         return self.cache.get(norm(query), (0, None))[1]
 
     def search(self, query, allowed, refresh=False):
-        if not valid_name(query) or len(norm(query)) < 2:
+        if not valid_query(query):
             return Result(None, note="Enter a manufacturer and model, for example Creality K1.")
         found = self.known(query)
         previous = self.cache.get(norm(query))
@@ -595,8 +621,10 @@ class Assistant:
         query = query.strip()
         if query in self.pending or (not refresh and query in self.results):
             return
-        if not valid_name(query):
-            self.results[query] = Result(None, note="Enter the brand and printed model name only.")
+        if not valid_query(query):
+            self.results[query] = Result(
+                None, note="Enter a model name. Use Connect by IP for local addresses."
+            )
             return
         if not self.online:
             self.results[query] = self.library.search(query, lambda: False)

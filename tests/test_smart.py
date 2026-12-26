@@ -13,7 +13,16 @@ import requests
 from station.catalog import UNKNOWN
 from station.devices import Device
 from station.discovery import SERVICES, bonjour, datagram
-from station.smart import INDEX, PROFILES_DIR, Assistant, Library, Neighbours, builtins, public_json
+from station.smart import (
+    INDEX,
+    PROFILES_DIR,
+    Assistant,
+    Library,
+    Neighbours,
+    builtins,
+    public_json,
+    sliced_model,
+)
 
 IP = "192.168.10.24"
 MODEL = "Sovol SV97 Plus"
@@ -146,6 +155,36 @@ class SmartTests(unittest.TestCase):
             with self.assertRaises(InterruptedError):
                 public_json(INDEX, lambda: False)
             request.assert_not_called()
+
+    def test_address_never_needs_a_catalogue_request(self):
+        self.a.consent(True)
+        for value in (
+            "192.168.5.20",
+            "klipper.local",
+            "snap.local.",
+            "Snapmaker 10.1.1.12",
+            "Sovol.local:80",
+        ):
+            self.a.request(value)
+            self.assertIn("Connect by IP", self.a.results[value].note)
+            self.assertIsNone(self.library.search(value, lambda: True).facts)
+        self.assertFalse(self.a.pending)
+        self.reader.assert_not_called()
+
+    def test_sliced_models_offer_known_or_recognisable_models_only(self):
+        self.assertEqual(sliced_model("Bambu Lab P2S", self.library), "Bambu Lab P2S")
+        self.assertEqual(sliced_model("U1", self.library), "")
+        self.assertEqual(sliced_model(MODEL, self.library), MODEL)
+        for bad in (
+            "Sovol.local",
+            "octopi.local",
+            "Sovol 01.gcode",
+            "Workshop 101",
+            "My printer",
+            "10.1.1.1",
+        ):
+            self.assertFalse(sliced_model(bad, self.library))
+        self.reader.assert_not_called()
 
     def test_unavailable_network_and_cache_corruption(self):
         self.reader.side_effect = requests.Timeout()
