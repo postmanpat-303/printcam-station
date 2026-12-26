@@ -108,8 +108,10 @@ def camera_url(url, host="", automatic=False, prefix=""):
     if not isinstance(url, str) or len(url) > 512 or any(ord(c) < 33 for c in url) or "\\" in url:
         raise ValueError("Check the camera address.")
     p = urlsplit(url)
+    rtsp = p.scheme == "rtsp"
     if (
-        p.scheme not in ("http", "https")
+        p.scheme not in ("http", "https", "rtsp")
+        or (rtsp and automatic)
         or p.username is not None
         or not private(p.hostname)
         or p.fragment
@@ -120,7 +122,18 @@ def camera_url(url, host="", automatic=False, prefix=""):
         raise ValueError("Use a private IPv4 camera URL without logins or fragments.")
     if automatic and p.port and p.port not in CAM_PORTS:
         raise ValueError("Specify this camera port manually.")
-    allowed = {"action": {"snapshot", "stream"}, "camera": None, "cam": None, "channel": None}
+    allowed = {"camera": None, "cam": None, "channel": None}
+    if rtsp:
+        if (
+            not url.isascii()
+            or not re.fullmatch(r"[a-zA-Z0-9._~+/-]*", p.path)
+            or ".." in p.path.split("/")
+            or "%" in p.query
+        ):
+            raise ValueError("Use a plain RTSP path such as /stream1, without credentials.")
+        allowed.update({"subtype": None, "stream": None})
+    else:
+        allowed["action"] = {"snapshot", "stream"}
     for key, value in parse_qsl(p.query, keep_blank_values=True, strict_parsing=True):
         if key not in allowed or (
             value not in allowed[key] if allowed[key] else not re.fullmatch(r"\d{1,3}", value)

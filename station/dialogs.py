@@ -503,7 +503,8 @@ class Edit(Dialog):
         self.forget = QCheckBox("Forget saved key")
         self.content.addWidget(self.forget)
         self.url = QLineEdit(d.camera if d else prefill if self.method.currentData() == "camera" else "")
-        self.url.setPlaceholderText("http://192.168.1.50:8080/?action=stream")
+        self.url.setPlaceholderText("http://192.168.1.50:8080/stream or rtsp://192.168.1.50/live")
+        self.url.setMaxLength(512)
         self.url_box, self.url_label = field(self.content, "Camera URL", self.url)
         if quick:
             for w in (
@@ -804,6 +805,13 @@ class Edit(Dialog):
         )
         self.url_label.setText("Camera URL" if a == "camera" else "Camera URL (optional override)")
         self.more.setVisible(a != "mirror")
+        self.more.setText(
+            "Camera orientation"
+            if a == "camera"
+            else "Camera options and custom port"
+            if spec.port and not a.startswith("bambu")
+            else "Camera options"
+        )
         self.video.setVisible(more and a not in {"camera", "mirror"})
         self.port_box.setVisible(more and spec.port > 0 and not a.startswith("bambu"))
         use_auto = a in ROUTED and not self.url.text().strip()

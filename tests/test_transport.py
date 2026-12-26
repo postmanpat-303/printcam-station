@@ -3,6 +3,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import MagicMock, Mock, patch
 
+import requests
 from PIL import Image
 
 from station.devices import Device, Found
@@ -60,6 +61,22 @@ class TransportTests(unittest.TestCase):
         self.response.iter_content.return_value = [b"abc", b"1234"]
         self.assertRaises(ValueError, read_bounded, self.response, 6)
         self.assertEqual(read_bounded(self.response, 7), b"abc1234")
+
+    def test_slow_small_reads_respect_overall_deadline(self):
+        response = requests.Response()
+        response.raw = Mock()
+        response.raw.read1.side_effect = [b"h", b"i", b"x", b""]
+        with patch("station.transport.time.monotonic", side_effect=[0, 3, 6, 9]):
+            with self.assertRaises(ValueError):
+                read_bounded(response, 256, seconds=8)
+        self.assertEqual(response.raw.read1.call_count, 3)
+
+    def test_concatenated_jpegs_without_multipart_type(self):
+        self.response.headers = {"Content-Type": "image/jpeg"}
+        self.response.raw.read1.side_effect = [b"data" + b"\xff", b"\xd8ok\xff\xd9", b""]
+        seen = []
+        self.api.picture("http://" + IP + "/stream", seen.append, lambda: False)
+        self.assertEqual(seen, [b"\xff\xd8ok\xff\xd9"])
 
     def test_webcam_selection_skips_inaccessible_and_malformed(self):
         items = [

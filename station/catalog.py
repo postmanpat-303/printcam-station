@@ -118,7 +118,7 @@ ADAPTERS = {
     "camera": Adapter(
         "Camera only",
         0,
-        "Use an unauthenticated JPEG or MJPEG stream on your private network. This view has no print telemetry.",
+        "Use a local JPEG, MJPEG or RTSP feed without a login. RTSP needs H.264 over TCP. Camera-only views have no print status.",
     ),
     "mirror": Adapter(
         "Slicer window",
@@ -136,7 +136,7 @@ GENERIC = {
     "OctoPrint": "octo",
     "Marlin report stream": "marlin",
     "PrusaLink": "prusa",
-    "JPEG / MJPEG camera": "camera",
+    "Network camera": "camera",
     "SDCP 3 printer": "sdcp",
     "Creality LAN printer": "creality",
 }
@@ -217,6 +217,9 @@ def _profiles():
 
 
 PROFILES = {p.title: p for p in _profiles()}
+# Keep camera-only tiles created by the original release readable.
+OLD_CAMERA = "JPEG / MJPEG camera"
+PROFILES[OLD_CAMERA] = Profile("", OLD_CAMERA, "camera", process="")
 # Existing readers can be offered for future catalogue rows. A download
 # cannot register a new driver, URL, command, port or login requirement.
 UNLISTED = {
@@ -273,9 +276,13 @@ def matches(text):
         return 2 if model.brand else 1
 
     for title, p in sorted(PROFILES.items(), key=rank):
-        if title == UNKNOWN or title in WINDOW_MODES or title in UNLISTED.values():
+        if title in (UNKNOWN, OLD_CAMERA) or title in WINDOW_MODES or title in UNLISTED.values():
             continue
-        aliases = " webcam ip camera mjpg" if not p.brand and p.adapter == "camera" else ""
+        aliases = (
+            " webcam ip camera jpg mjpg jpeg mjpeg rtsp h264"
+            if not p.brand and p.adapter == "camera"
+            else ""
+        )
         if not p.brand and p.adapter == "moon":
             aliases += " klipper mainsail fluidd IP"
         if not p.brand and p.adapter == "octo":

@@ -285,6 +285,11 @@ class Monitor:
 
     def video(self):
         d = self.d
+        if d.camera.lower().startswith("rtsp://"):
+            from .rtsp import local_stream
+
+            local_stream(self)
+            return
         if d.adapter.startswith("bambu") and not d.camera:
             if self.wait_ready():
                 from .bambu import camera

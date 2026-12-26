@@ -60,7 +60,7 @@ def results(state, now, finished):
             else "Print status is available. You can add a separate camera in settings."
         )
     elif state.camera_error and (job or not reports) and video:
-        hint = state.camera_error + ". Check the camera URL or choose a separate JPEG or MJPEG feed."
+        hint = state.camera_error.rstrip(".") + ". Check the camera URL and local access settings."
     elif finished or state.status_error:
         if d.adapter in {"moon", "qidi", "snap"}:
             hint = "Check the Moonraker address and port. Use the print server address if it runs on a separate device."

@@ -59,7 +59,12 @@ def read_bounded(response, limit, seconds=8):
         raise ValueError()
     output = bytearray()
     start = time.monotonic()
-    for chunk in response.iter_content(16384):
+    # read1 returns pending bytes, so a trickling peer cannot defer the
+    # elapsed-time check until a 16 KiB block has been completely filled.
+    chunks = (
+        live_chunks(response) if isinstance(response, requests.Response) else response.iter_content(16384)
+    )
+    for chunk in chunks:
         if len(output) + len(chunk) > limit or time.monotonic() - start > seconds:
             raise ValueError()
         output.extend(chunk)
@@ -68,12 +73,17 @@ def read_bounded(response, limit, seconds=8):
 
 def live_chunks(response):
     """Return pending bytes without waiting for several small MJPEG frames."""
-    read = getattr(response.raw, "read1", None)
+    from urllib3.exceptions import HTTPError
+
+    read = getattr(getattr(response, "raw", None), "read1", None)
     if read is None:
         yield from response.iter_content(512)
         return
-    while chunk := read(16384):
-        yield chunk
+    try:
+        while chunk := read(16384):
+            yield chunk
+    except HTTPError:
+        raise ConnectionError("Interrupted local response") from None
 
 
 JPEG_BOUNDARY = re.compile(rb"\xff([\xc0-\xcf\xd8-\xfe])")
@@ -98,6 +108,9 @@ def jpeg_chunks(chunks, stopped):
             if not cursor:
                 i = buffer.find(b"\xff\xd8")
                 if i < 0:
+                    # Preserve a possible split marker. Avoid repeatedly
+                    # rescanning junk before the start of the next frame.
+                    del buffer[:-1]
                     break
                 if i:
                     del buffer[:i]
@@ -213,7 +226,12 @@ class Local:
         camera_url(url)
         with self.open(url, api=api) as r:
             mime = r.headers.get("Content-Type", "").lower()
-            if "multipart/" in mime or ("action=stream" in url and "image/jpeg" not in mime):
+            stream_path = (
+                urlsplit(url).path.lower().endswith(("/stream", "/video", "/mjpeg", ".mjpg", ".mjpeg"))
+            )
+            if "multipart/" in mime or (
+                ("action=stream" in url or stream_path) and "Content-Length" not in r.headers
+            ):
                 last = -1
                 damaged = 0
                 for frame in jpeg_chunks(live_chunks(r), stopped):
