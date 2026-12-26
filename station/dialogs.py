@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from . import COFFEE, REPO, SITE, __version__, mirror
 from .catalog import ADAPTERS, GENERIC, MODEL_COUNT, PROFILES, matches
 from .devices import ROUTED, Device, service_location
+from .localname import local_host, with_ip
 from .quick import already_on_wall, hint, is_address
 from .scan import Scan as Scan
 from .themes import DEFAULT_THEME, THEMES
@@ -184,7 +185,7 @@ class Models(Dialog):
         self.allow_ip = allow_ip
         self.search = QLineEdit()
         self.search.setPlaceholderText(
-            "Search by model, connection or IP address" if allow_ip else "Search printer models"
+            "Search by model, IP or .local name" if allow_ip else "Search printer models"
         )
         self.search.setAccessibleName("Search printer models")
         self.search.setClearButtonEnabled(True)
@@ -397,7 +398,7 @@ class Edit(Dialog):
         desc.addWidget(label("Use a local address" if quick else model, 17, True, wrap=True))
         desc.addWidget(
             label(
-                "Enter a printer IP, print server address or camera URL. Check the preview before adding it."
+                "Enter an IP, a name like octopi.local or a camera URL. Preview the connection before adding it."
                 if quick
                 else "  ·  ".join(filter(None, [p.size, p.tier, p.camera])),
                 12,
@@ -595,7 +596,11 @@ class Edit(Dialog):
             self.host.setFocus()
 
     def proceed(self):
-        if not self.test_button.isHidden() and self.test_button.isEnabled() and not self.d:
+        if (
+            not self.test_button.isHidden()
+            and self.test_button.isEnabled()
+            and (not self.d or self.local_field() is not None)
+        ):
             self.try_connection()
         else:
             self.validate()
@@ -750,10 +755,47 @@ class Edit(Dialog):
             a != "flash" or self.serial.text().strip() == self.d.serial
         )
 
+    def local_field(self):
+        a = self.method.currentData()
+        if a != "mirror":
+            if a != "camera" and local_host(self.host.text()):
+                return self.host
+            if local_host(self.url.text()):
+                return self.url
+        return None
+
+    def resolve_address(self, field):
+        from .addresschoice import AddressChoice
+
+        name = local_host(field.text())
+        if self.owner.offline or not name:
+            return
+        choice = AddressChoice(self, name)
+        if choice.exec() and local_host(field.text()) == name:
+            address = with_ip(field.text(), name, choice.address)
+            if field is self.host:
+                self.key.clear()
+            field.setText(address)
+            self.error.hide()
+            field.setFocus()
+            field.selectAll()
+        choice.deleteLater()
+
     def visibility(self):
         a = self.method.currentData()
         spec = ADAPTERS[a]
         more = self.more.isChecked()
+        pending = self.local_field()
+        check_label = "Find local IP" if pending is not None else "Check" if self.d else "Check and preview"
+        self.test_button.setText(check_label)
+        self.test_button.setAccessibleName(check_label)
+        self.test_button.setToolTip(
+            "Look up only this .local name using multicast DNS"
+            if pending is not None
+            else "Check status and camera before saving"
+        )
+        self.connect_button.setEnabled(pending is None)
+        self.key.setEnabled(pending is not self.host)
         self.host_box.setVisible(a not in {"camera", "mirror"})
         match = (
             already_on_wall(self.host.text(), self.owner.wall.devices)
@@ -827,7 +869,11 @@ class Edit(Dialog):
         self.turn_box.setVisible(manual)
         self.flip.setVisible(manual)
         self.reset_pin.setVisible(bool(self.d and self.d.pin and self.same() and a.startswith("bambu")))
-        if a.startswith("bambu"):
+        if pending is not None:
+            self.trust.setText(
+                "Find the IP on your local network first. You can review it before connecting."
+            )
+        elif a.startswith("bambu"):
             self.trust.setText(
                 "Verify the printer address. The first connection remembers its certificate."
             )
@@ -856,6 +902,10 @@ class Edit(Dialog):
             self.accept()
 
     def try_connection(self):
+        pending = self.local_field()
+        if pending is not None:
+            self.resolve_address(pending)
+            return
         values = self.collect()
         if not values or self.owner.offline:
             return

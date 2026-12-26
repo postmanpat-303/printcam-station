@@ -7,13 +7,18 @@ from urllib.parse import urlsplit
 
 from .catalog import GENERIC
 from .devices import private
+from .localname import local_host
 from .transport import AccessRequired, Local, Unsupported
 
 
 def is_address(value):
     """Treat URLs and IP-like input as local setup, never as online search text."""
     text = value.strip()
-    return "://" in text or bool(re.match(r"^(?:\d{1,3}\.){3}\d{1,3}(?:[:/?#]|$)", text))
+    return (
+        "://" in text
+        or bool(local_host(text))
+        or bool(re.match(r"^(?:\d{1,3}\.){3}\d{1,3}(?:[:/?#]|$)", text))
+    )
 
 
 def parse_address(value):
@@ -25,7 +30,7 @@ def parse_address(value):
         if (
             parts.scheme not in ("", "http", "https", "rtsp")
             or parts.username is not None
-            or not private(parts.hostname)
+            or not (private(parts.hostname) or local_host(text))
             or parts.port == 0
             or parts.fragment
             or parts.netloc.endswith(":")
@@ -49,7 +54,11 @@ def hint(value):
     if not p.query:
         if p.port and 7125 <= p.port <= 7128:
             return "moon"
-        if re.search(r"/octo(?:print|pi)?(?:[0-9._-]+)?/?$", p.path, re.I) or p.port in (5000, 5001):
+        if (
+            re.search(r"/octo(?:print|pi)?(?:[0-9._-]+)?/?$", p.path, re.I)
+            or p.port in (5000, 5001)
+            or local_host(value) in ("octopi.local", "octoprint.local")
+        ):
             return "octo"
     return ""
 
