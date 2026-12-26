@@ -32,6 +32,9 @@
   <categories><category>Utility</category></categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.0" date="2026-12-26">
+      <description><p>Keep a compact wall on screen, check camera and job history, and save local time-lapses. Inspect sliced plates and follow compatible live jobs. Discovery now recognises more printer families.</p></description>
+    </release>
     <release version="1.0.0" date="2026-12-26">
       <description><p>First desktop release with local discovery, camera layouts, eight colour themes and an offline demo.</p></description>
     </release>

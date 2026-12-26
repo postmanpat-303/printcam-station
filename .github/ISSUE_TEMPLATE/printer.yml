@@ -19,7 +19,7 @@ body:
     attributes:
       label: Operating system and PrintCam version
       description: Open About for the PrintCam Station version.
-      placeholder: Windows 11, PrintCam Station 1.0.0
+      placeholder: Windows 11, PrintCam Station 1.1.0
     validations:
       required: true
   - type: input

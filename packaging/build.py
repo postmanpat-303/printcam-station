@@ -184,6 +184,8 @@ def build():
     if OS == "Darwin":
         import plistlib
 
+        from station.discovery import SERVICES
+
         f = APP / "Contents/Info.plist"
         data = plistlib.loads(f.read_bytes())
         data.update(
@@ -192,7 +194,7 @@ def build():
             NSHighResolutionCapable=True,
             LSApplicationCategoryType="public.app-category.utilities",
             NSLocalNetworkUsageDescription="Find supported printers and show camera feeds and print progress on your local network.",
-            NSBonjourServices=["_moonraker._tcp", "_octoprint._tcp", "_snapmaker._tcp"],
+            NSBonjourServices=[name.removesuffix(".local.") for name in SERVICES],
         )
         f.write_bytes(plistlib.dumps(data))
         subprocess.run(["codesign", "--force", "--sign", "-", str(APP)], check=True)

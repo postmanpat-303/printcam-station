@@ -32,6 +32,8 @@ def main():
             print(message, flush=True)
 
     try:
+        import io
+
         import aiohttp
         import anycubic_lan
         import av
@@ -43,10 +45,15 @@ def main():
         from PySide6.QtGui import QFontMetrics
 
         from station import __version__, bambu, demo, kobra, rtsp
+        from station.capture import Movie
         from station.catalog import MODEL_COUNT
+        from station.center import ActivityCenter
+        from station.details import Details
         from station.dialogs import About, Appearance, Edit, Models, Scan
+        from station.discovery import service_question
         from station.gcode import Parser
         from station.inspector import Inspector
+        from station.layout import Shortcuts
         from station.settings import backend
         from station.themes import DEFAULT_THEME, THEMES
 
@@ -61,12 +68,25 @@ def main():
             and websocket.create_connection
             and paho.mqtt.client.Client
             and zeroconf.ServiceBrowser
+            and zeroconf.DNSIncoming(service_question()).valid
             and cryptography.x509.load_der_x509_certificate
             and Image.open
             and backend()
         ):
             raise RuntimeError("Incomplete package")
         av.CodecContext.create("h264", "r")
+        # Check both MP4 encoding and playback inside the distributed binary.
+        with io.BytesIO() as data:
+            movie = Movie(data, 24)
+            try:
+                for step in (0, 1):
+                    movie.append(demo.frame(0, step))
+            finally:
+                movie.close()
+            data.seek(0)
+            with av.open(data) as reader:
+                if sum(1 for _ in reader.decode(video=0)) != 2:
+                    raise RuntimeError("Could not read the recorded frames")
         window.resize(1360, 932)
         app.processEvents()
         demo.update(window.samples, 0)
@@ -91,7 +111,26 @@ def main():
         viewer.close()
         if args.screenshot and not window.grab().save(str(args.screenshot)):
             raise RuntimeError("Could not save screenshot")
-        for create in (Models, About, Scan, Appearance, lambda w: Edit(w, "Bambu Lab P2S")):
+        window.mini_wall()
+        app.processEvents()
+        if not window.mini or sum(bool(tile.pix) for tile in window.mini.tiles) != 4:
+            raise RuntimeError("Missing mini wall previews")
+        window.mini.close()
+        window.preview_code(window.samples[1].d.uid)
+        app.processEvents()
+        if window.inspector.view.path.isEmpty() or not window.inspector.follow.isChecked():
+            raise RuntimeError("Could not follow simulated layer changes")
+        window.inspector.close()
+        for create in (
+            Models,
+            About,
+            Scan,
+            Appearance,
+            Shortcuts,
+            ActivityCenter,
+            lambda w: Details(w, w.samples[0].d.uid),
+            lambda w: Edit(w, "Bambu Lab P2S"),
+        ):
             dlg = create(window)
             dlg.show()
             app.processEvents()
@@ -102,10 +141,13 @@ def main():
         window.toggle(window.samples[1].d.uid)
         if len(window.tiles) != 1:
             raise RuntimeError("Could not focus camera")
+        window.magnify_camera(2)
+        window.magnify_camera(0)
         window.leave()
         window.close()
         report(
-            f"PASS PrintCam Station {__version__} / {MODEL_COUNT} models / {len(THEMES)} themes / 4 demo cameras"
+            f"PASS PrintCam Station {__version__} / {MODEL_COUNT} models / {len(THEMES)} themes / "
+            "4 demo cameras / Mini wall / MP4 / Layer follow"
         )
         return 0
     except Exception:
