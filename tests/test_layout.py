@@ -77,7 +77,7 @@ class LayoutTests(unittest.TestCase):
         self.w.focus_camera(self.ids[0])
         self.w.prev.click()
         self.assertEqual(self.w.zoom, self.ids[-1])
-        self.w.cycle(True)
+        self.w.cycle(15)
         self.w.next_page = 0
         self.w.tick()
         self.assertEqual(self.w.zoom, self.ids[-1])
@@ -88,6 +88,44 @@ class LayoutTests(unittest.TestCase):
         self.assertFalse(self.w.zoom)
         self.w.nxt.click()
         self.assertEqual(self.w.page, 0)
+        self.start.assert_not_called()
+
+    def test_cycle_is_saved_and_demo_has_its_own_page_settings(self):
+        self.w.change_page(1)
+        self.w.cycle(30)
+        self.w.toggle_demo()
+        self.assertEqual(self.w.page, 0)
+        self.assertEqual(self.w.layout_options.cycle_seconds, 0)
+        self.w.select_layout(9)
+        self.w.cycle(60)
+        self.assertEqual(self.store.load().capacity, 4)
+        self.assertEqual(self.store.load().cycle_seconds, 30)
+        self.w.toggle_demo()
+        self.assertEqual(self.w.page, 1)
+        self.assertEqual(self.w.capacity, 4)
+        self.assertEqual(self.w.layout_options.cycle_seconds, 30)
+        self.assertGreater(self.w.next_page, time.monotonic() + 29)
+        self.w.next_page = 0
+        self.w.tick()
+        self.assertEqual(self.w.page, 2)
+        self.w.cycle(0)
+        self.assertEqual(self.store.load().cycle_seconds, 0)
+        self.w.next_page = 0
+        self.w.tick()
+        self.assertEqual(self.w.page, 2)
+
+    def test_resizing_keeps_original_camera_in_view(self):
+        self.w.change_page(-1)
+        self.assertEqual(self.w.tiles[0].state.d.uid, self.ids[8])
+        self.w.select_layout(6)
+        self.assertEqual(self.w.page, 1)
+        self.assertIn(self.ids[8], [t.state.d.uid for t in self.w.tiles])
+        self.w.resize(740, 520)
+        self.w.tick()
+        self.assertIn(self.ids[6], [t.state.d.uid for t in self.w.tiles])
+        self.w.toggle_demo()
+        self.w.toggle_demo()
+        self.assertEqual(self.w.page, 3)
         self.start.assert_not_called()
 
     def test_move_live_device_to_other_page_preserves_existing_monitors(self):

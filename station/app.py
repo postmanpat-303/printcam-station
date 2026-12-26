@@ -22,7 +22,7 @@ from . import demo, mirror
 from .activity import Activity
 from .cards import Card
 from .catalog import MODEL_COUNT, PROFILES, ROOT
-from .devices import Wall, expected_video, same_endpoint
+from .devices import PAGE_INTERVALS, Wall, expected_video, same_endpoint
 from .dialogs import About, Appearance, Edit, Models, Scan, confirm
 from .discovery import Discovery
 from .finder import Finder, Permission
@@ -46,7 +46,8 @@ class Main(QMainWindow):
         super().__init__()
         self.setWindowTitle("PrintCam Station")
         self.setMinimumSize(640, 475)
-        self.resize(1240, 845)
+        screen = self.screen().availableGeometry()
+        self.resize(min(1240, screen.width() - 28), min(845, screen.height() - 58))
         self.store = store or Store()
         self.offline = offline
         self.wall = self.store.load() if not offline else Wall(scan=False)
@@ -69,6 +70,9 @@ class Main(QMainWindow):
         self.page = 0
         self.zoom = None
         self.demo = show_demo
+        self.demo_layout = Wall(scan=False)
+        self.return_view = (None, 0)
+        self.previous_capacity = None
         self.samples = []
         self.activity = Activity()
         self.simulation = Activity()
@@ -82,8 +86,7 @@ class Main(QMainWindow):
         self.layout_key = None
         self.message_until = 0
         self.scanning_since = 0
-        self.auto_page = False
-        self.next_page = 0
+        self.defer_cycle()
         self.available = 0
         self.inspector = None
         self.mini = None
@@ -303,14 +306,16 @@ class Main(QMainWindow):
         ):
             a = m.addAction(text)
             a.setCheckable(True)
-            a.setChecked(value == self.wall.capacity)
+            a.setChecked(value == self.layout_options.capacity)
             a.triggered.connect(lambda checked=False, v=value: self.select_layout(v))
-        if self.pages > 1:
+        if self.pages > 1 or self.layout_options.cycle_seconds:
             m.addSeparator()
-            a = m.addAction("Cycle pages every 15 seconds")
-            a.setCheckable(True)
-            a.setChecked(self.auto_page)
-            a.triggered.connect(self.cycle)
+            menu = m.addMenu("Cycle pages")
+            for seconds in PAGE_INTERVALS:
+                option = menu.addAction(f"Every {seconds} seconds" if seconds else "Off")
+                option.setCheckable(True)
+                option.setChecked(seconds == self.layout_options.cycle_seconds)
+                option.triggered.connect(lambda checked=False, value=seconds: self.cycle(value))
         m.addSeparator()
         m.addAction(
             QIcon(glyph("panel", self.theme.text, 17)), "Open mini wall    Ctrl+Shift+M", self.mini_wall
@@ -347,22 +352,34 @@ class Main(QMainWindow):
         selected = dialog.selection()
         self.wall.reorder(dialog.order())
         self.save()
-        self.next_page = time.monotonic() + 15
+        self.defer_cycle()
         self.page = next((i // self.capacity for i, s in enumerate(self.current) if s.d.uid == selected), 0)
         self.layout_wall()
         for tile in self.tiles:
             if tile.state.d.uid == selected:
                 tile.view.setFocus()
 
-    def cycle(self, enabled):
-        self.auto_page = enabled
-        self.next_page = time.monotonic() + 15
+    @property
+    def layout_options(self):
+        return self.demo_layout if self.demo else self.wall
+
+    def defer_cycle(self):
+        self.next_page = time.monotonic() + self.layout_options.cycle_seconds
+
+    def cycle(self, seconds):
+        if type(seconds) is not int or seconds not in PAGE_INTERVALS:
+            return
+        self.layout_options.cycle_seconds = seconds
+        self.defer_cycle()
+        if not self.demo:
+            self.save()
 
     def select_layout(self, count):
-        self.wall.capacity = count
-        self.page = 0
+        self.layout_options.capacity = count
+        self.defer_cycle()
         self.layout_wall(force=True)
-        self.save()
+        if not self.demo:
+            self.save()
 
     @property
     def current(self):
@@ -374,11 +391,12 @@ class Main(QMainWindow):
 
     @property
     def capacity(self):
-        width = 2 if self.wall.capacity == 4 or self.width() < 980 else 3
-        height = 3 if self.wall.capacity == 9 and self.height() >= 800 else 2
+        maximum = self.layout_options.capacity
+        width = 2 if maximum == 4 or self.width() < 980 else 3
+        height = 3 if maximum == 9 and self.height() >= 800 else 2
         if self.height() < 570:
             height = 1
-        return min(width * height, self.wall.capacity)
+        return min(width * height, maximum)
 
     @property
     def pages(self):
@@ -387,6 +405,12 @@ class Main(QMainWindow):
     def layout_wall(self, force=False):
         states = self.current
         cap = self.capacity
+        if self.previous_capacity != cap and self.tiles and not self.zoom:
+            # Keep the first visible camera in view as the available grid changes.
+            anchor = self.tiles[0].state.d.uid
+            self.page = next((i // cap for i, s in enumerate(states) if s.d.uid == anchor), self.page)
+            self.defer_cycle()
+        self.previous_capacity = cap
         self.page = min(max(0, self.page), self.pages - 1)
         if not any(s.d.uid == self.zoom for s in states):
             self.zoom = None
@@ -464,7 +488,7 @@ class Main(QMainWindow):
     def toggle(self, uid):
         previous = self.zoom
         self.zoom = None if previous else uid
-        self.next_page = time.monotonic() + 15
+        self.defer_cycle()
         self.layout_wall()
         for tile in self.tiles:
             if tile.state.d.uid == (previous or uid):
@@ -498,7 +522,7 @@ class Main(QMainWindow):
             return
         self.page = (self.page + direction) % self.pages
         self.layout_wall()
-        self.next_page = time.monotonic() + 15
+        self.defer_cycle()
 
     def fullscreen(self):
         if self.isFullScreen():
@@ -519,15 +543,19 @@ class Main(QMainWindow):
             return
         self.demo = not self.demo
         self.simulation = Activity()
-        self.zoom = None
-        self.page = 0
         if self.demo:
+            self.return_view = self.zoom, self.page
+            self.zoom = None
+            self.page = 0
+            self.demo_layout = Wall(scan=False)
             self.samples = demo.make()
             self.loading = 0
             demo.update(self.samples, 0)
             demo.seed_history(self.simulation, self.samples)
         else:
             self.samples = []
+            self.zoom, self.page = self.return_view
+        self.defer_cycle()
         self.layout_wall(force=True)
 
     def has_modal(self):
@@ -621,6 +649,7 @@ class Main(QMainWindow):
             tile.mirror.close()
         result = d.exec()
         d.deleteLater()
+        self.defer_cycle()
         self.last_mirror = 0
         return result
 
@@ -716,7 +745,7 @@ class Main(QMainWindow):
             if state.d.uid == uid:
                 self.zoom = uid
                 self.page = i // self.capacity
-                self.next_page = time.monotonic() + 15
+                self.defer_cycle()
                 self.layout_wall()
                 self.tiles[0].view.setFocus()
                 break
@@ -1047,7 +1076,7 @@ class Main(QMainWindow):
             self.loading = now
             demo.update(self.samples, int(now) % 120)
         if (
-            self.auto_page
+            self.layout_options.cycle_seconds
             and now >= self.next_page
             and not self.has_modal()
             and self.pages > 1

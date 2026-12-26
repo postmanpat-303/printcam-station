@@ -427,6 +427,9 @@ def aliases(d):
     return result
 
 
+PAGE_INTERVALS = (0, 15, 30, 60)
+
+
 @dataclass
 class Wall:
     devices: list = field(default_factory=list)
@@ -436,6 +439,7 @@ class Wall:
     capacity: int = 4
     lookup: bool | None = None
     alerts: AlertOptions = field(default_factory=AlertOptions)
+    cycle_seconds: int = 0
 
     def reorder(self, uids):
         """Only change positions. Keep printers discovered while the list was open."""

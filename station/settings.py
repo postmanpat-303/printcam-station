@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .alerts import AlertOptions
 from .catalog import ADAPTERS, PROFILES
-from .devices import Device, Wall, same_endpoint, token, validate_pin
+from .devices import PAGE_INTERVALS, Device, Wall, same_endpoint, token, validate_pin
 
 SERVICE = "org.printcamstation.desktop"
 
@@ -138,6 +138,9 @@ class Store:
             )
             if cfg.get("capacity") in (4, 6, 9):
                 wall.capacity = cfg["capacity"]
+            cycle = cfg.get("cycle_seconds")
+            if path == self.path and type(cycle) is int and cycle in PAGE_INTERVALS:
+                wall.cycle_seconds = cycle
             for row in cfg["devices"]:
                 d = Device(**row).validation(windows=sys.platform == "win32")
                 if any(old.uid == d.uid for old in wall.devices):
@@ -222,6 +225,7 @@ class Store:
                 "lookup": wall.lookup,
                 "alerts": asdict(wall.alerts),
                 "capacity": wall.capacity,
+                "cycle_seconds": wall.cycle_seconds,
                 "hidden": sorted(wall.hidden),
                 "devices": [asdict(d) for d in wall.devices],
             }
