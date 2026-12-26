@@ -1,0 +1,394 @@
+"""Validation and changes to a wall. A discovery record is never an authority for a key."""
+
+import hashlib
+import re
+import uuid
+from dataclasses import dataclass, field, replace
+from ipaddress import IPv4Address, IPv4Network
+from urllib.parse import parse_qsl, urlsplit
+
+from .catalog import ADAPTERS, PROFILES
+
+LAN = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+CAM_PORTS = {
+    80,
+    443,
+    8080,
+    8081,
+    8082,
+    8083,
+    8084,
+    8085,
+    8086,
+    8087,
+    8088,
+    8089,
+    7125,
+    10088,
+    4408,
+    3031,
+    8000,
+}
+MAX_AUTO = 24
+
+
+def private(host):
+    try:
+        return isinstance(host, str) and any(IPv4Address(host) in network for network in LAN)
+    except ValueError:
+        return False
+
+
+def service_address(value, adapter, default_port):
+    """Accept an address with an optional port or a pasted Fluidd / Mainsail root URL."""
+    value = value.strip()
+    if private(value) and adapter != "marlin":
+        return value, default_port
+    try:
+        supplied = "://" in value
+        url = urlsplit(value if supplied else "//" + value)
+        if (
+            (
+                supplied
+                and (
+                    url.scheme != "http"
+                    or adapter not in {"moon", "octo", "qidi", "snap", "prusa", "ulti", "flash"}
+                )
+            )
+            or url.username is not None
+            or url.password is not None
+            or url.fragment
+            or url.query
+            or url.path not in ("", "/")
+            or not private(url.hostname)
+            or url.port == 0
+            or url.netloc.endswith(":")
+            or any(ord(c) < 33 for c in value)
+        ):
+            raise ValueError()
+        port = url.port or (80 if supplied else default_port)
+        if adapter == "marlin" and not port:
+            raise ValueError()
+        if (adapter.startswith("bambu") or adapter == "kobra") and port != default_port:
+            raise ValueError()
+        return url.hostname, port
+    except ValueError:
+        if adapter == "marlin":
+            raise ValueError(
+                "Enter the IP and port of your existing report stream, for example 192.168.1.50:5001."
+            ) from None
+        raise ValueError(
+            "Enter a private IPv4 address. For Klipper, you can include the port, for example 192.168.1.50:7125."
+        ) from None
+
+
+def camera_url(url, host="", automatic=False):
+    """No URLs with credentials, authorities supplied by another printer, or secrets in queries."""
+    if len(url) > 512 or any(ord(c) < 33 for c in url) or "\\" in url:
+        raise ValueError("Check the camera address.")
+    p = urlsplit(url)
+    if (
+        p.scheme not in ("http", "https")
+        or p.username is not None
+        or not private(p.hostname)
+        or p.fragment
+        or (host and p.hostname != host)
+        or p.port == 0
+    ):
+        raise ValueError("Use a private IPv4 camera URL without logins or fragments.")
+    if automatic and p.port and p.port not in CAM_PORTS:
+        raise ValueError("Specify this camera port manually.")
+    allowed = {"action": {"snapshot", "stream"}, "camera": None, "cam": None, "channel": None}
+    for key, value in parse_qsl(p.query, keep_blank_values=True, strict_parsing=True):
+        if key not in allowed or (
+            value not in allowed[key] if allowed[key] else not re.fullmatch(r"\d{1,3}", value)
+        ):
+            raise ValueError("Use a plain stream URL with no tokens or keys.")
+    if automatic and not re.fullmatch(
+        r"/(?:webcam\d*/?|camera\d*/?|video|stream|mjpeg|snapshot(?:\.jpg)?|video\.mjpg|snap\.jpg|[?/])?",
+        p.path,
+        re.I,
+    ):
+        raise ValueError("Specify this camera path manually.")
+    return url
+
+
+def token(adapter, identity):
+    if not identity:
+        return ""
+    return hashlib.sha256(f"{adapter}/{identity}".encode()).hexdigest()
+
+
+def validate_pin(value):
+    return not value or bool(re.fullmatch(r"[a-f0-9]{64}", value))
+
+
+@dataclass(frozen=True)
+class Found:
+    model: str
+    ip: str
+    port: int = 0
+    identity: str = ""
+    friendly: str = ""
+    hint: str = ""
+
+    # Only open, compatible adapters receive an automatic read-only connection.
+    @property
+    def autorun(self):
+        return PROFILES[self.model].adapter in {"moon", "octo", "snap", "sdcp"}
+
+    @property
+    def alias(self):
+        return f"{self.model}@{self.ip}:{self.port or ADAPTERS[PROFILES[self.model].adapter].port}"
+
+    def validate(self):
+        if self.model not in PROFILES or not private(self.ip) or not validate_pin(self.identity):
+            raise ValueError("Invalid discovery record.")
+        if self.friendly and not re.fullmatch(r"[\w .()+-]{1,36}", self.friendly):
+            raise ValueError("Invalid local display name.")
+        if self.hint and not re.fullmatch(r"[\w .()+-]{1,64}", self.hint):
+            raise ValueError("Invalid printer model.")
+        default = ADAPTERS[PROFILES[self.model].adapter].port
+        if self.port not in {0, default} and self.port not in {
+            80,
+            5000,
+            5001,
+            7125,
+            7126,
+            7127,
+            7128,
+            8080,
+            4408,
+            10088,
+        }:
+            raise ValueError("Unrecognised advertised port.")
+        return self
+
+
+def check_area(area):
+    """A slicer rectangle is saved in ten-thousandths of the source window."""
+    if not isinstance(area, (tuple, list)):
+        raise ValueError("Invalid slicer area.")
+    if area:
+        if len(area) != 4 or not all(type(v) is int and v >= 0 for v in area):
+            raise ValueError("Invalid slicer area.")
+        x, y, w, h = area
+        if min(w, h) < 100 or max(x + w, y + h) > 10000:
+            raise ValueError("Select an area within the slicer window.")
+    return tuple(area)
+
+
+@dataclass(frozen=True)
+class Device:
+    name: str
+    model: str
+    ip: str
+    adapter: str
+    port: int = 0
+    camera: str = ""
+    source: str = ""
+    serial: str = ""
+    uid: str = field(default_factory=lambda: uuid.uuid4().hex)
+    identity: str = ""
+    pin: str = ""
+    confirmed: bool = True
+    saved: bool = False
+    rotate: int = 0
+    flip: bool = False
+    video: bool = True
+    automatic: bool = False
+    view_area: tuple = ()
+    status_area: tuple = ()
+    auto_orient: bool = True
+    hint: str = ""
+
+    def __post_init__(self):
+        object.__setattr__(self, "view_area", check_area(self.view_area))
+        object.__setattr__(self, "status_area", check_area(self.status_area))
+
+    @classmethod
+    def found(cls, f):
+        f.validate()
+        adapter = PROFILES[f.model].adapter
+        name = f.friendly.strip() or f.hint or f.model
+        return cls(
+            name,
+            f.model,
+            f.ip,
+            adapter,
+            port=f.port or ADAPTERS[adapter].port,
+            identity=f.identity,
+            confirmed=f.autorun,
+            automatic=True,
+            hint=f.hint,
+        )
+
+    @property
+    def profile(self):
+        return PROFILES[self.model]
+
+    @property
+    def link(self):
+        return ADAPTERS[self.adapter]
+
+    @property
+    def service(self):
+        return self.ip, self.adapter, self.port or self.link.port
+
+    def validation(self, windows=False):
+        if self.model not in PROFILES or self.adapter not in self.profile.choices(windows):
+            raise ValueError("Select a model and a compatible connection.")
+        if not all(
+            isinstance(s, str)
+            for s in (
+                self.name,
+                self.ip,
+                self.serial,
+                self.camera,
+                self.source,
+                self.uid,
+                self.pin,
+                self.identity,
+                self.hint,
+            )
+        ):
+            raise ValueError("Invalid device fields.")
+        if not all(
+            isinstance(b, bool)
+            for b in (self.confirmed, self.saved, self.flip, self.video, self.automatic, self.auto_orient)
+        ):
+            raise ValueError("Invalid device options.")
+        if (
+            not re.fullmatch(r"[a-f0-9]{32}", self.uid)
+            or not validate_pin(self.pin)
+            or not validate_pin(self.identity)
+        ):
+            raise ValueError("Invalid local device record.")
+        if not self.name.strip() or len(self.name) > 64 or any(ord(c) < 32 for c in self.name):
+            raise ValueError("Use a name between 1 and 64 characters.")
+        if (
+            self.rotate not in (0, 90, 180, 270)
+            or not isinstance(self.port, int)
+            or not 0 <= self.port <= 65535
+        ):
+            raise ValueError("Check the port and camera orientation.")
+        if (self.link.port or self.adapter == "marlin") and not self.port:
+            raise ValueError("Enter a port between 1 and 65535.")
+        if (self.adapter not in ("mirror", "camera") or self.ip) and not private(self.ip):
+            raise ValueError("Enter a private IPv4 address, for example 192.168.1.50.")
+        if self.adapter == "mirror" and not self.source:
+            raise ValueError("Choose an open slicer window.")
+        if self.hint and not re.fullmatch(r"[\w .()+-]{1,64}", self.hint):
+            raise ValueError("Invalid printer model.")
+        if self.serial and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", self.serial):
+            raise ValueError("Check the serial number.")
+        if self.camera or self.adapter == "camera":
+            camera_url(self.camera)
+        if self.adapter == "camera" and not self.video:
+            raise ValueError("Camera-only views need video.")
+        return self
+
+    def ready(self, key):
+        return self.adapter != "identify" and self.confirmed and (not self.link.required or bool(key))
+
+    def same_secret_target(self, other):
+        return (
+            self.uid == other.uid
+            and self.service == other.service
+            and self.model == other.model
+            and self.serial == other.serial
+        )
+
+
+def same_endpoint(a, b):
+    if a.adapter == "mirror" or b.adapter == "mirror":
+        return a.adapter == b.adapter and a.source == b.source
+    if a.adapter == "camera" or b.adapter == "camera":
+        return a.adapter == b.adapter and a.camera == b.camera
+    return a.service == b.service
+
+
+def aliases(d):
+    """Snapmaker and its default Moonraker instance describe a single device."""
+    if not d.ip:
+        return set()
+    result = {Found(d.model, d.ip, d.port).alias}
+    if d.adapter == "snap" or (d.adapter == "moon" and d.port in (80, 7125)):
+        result.update(
+            {"Snapmaker U1@" + d.ip + ":80", *(f"Klipper / Moonraker@{d.ip}:{port}" for port in (80, 7125))}
+        )
+    elif d.adapter == "moon":
+        result.add(f"Klipper / Moonraker@{d.ip}:{d.port}")
+    elif d.adapter == "octo":
+        result.add(f"OctoPrint@{d.ip}:{d.port}")
+    return result
+
+
+@dataclass
+class Wall:
+    devices: list = field(default_factory=list)
+    hidden: set = field(default_factory=set)
+    scan: bool = True
+    theme: str = "Standard Dark"
+    capacity: int = 4
+    lookup: bool | None = None
+
+    def forget(self, d):
+        self.devices.remove(d)
+        if d.ip:
+            self.hidden.update(aliases(d))
+            if d.identity:
+                self.hidden.add(d.identity)
+
+    def set_device(self, d):
+        if any(s.uid != d.uid and same_endpoint(s, d) for s in self.devices):
+            raise ValueError("This connection already has a tile. Edit it on the wall.")
+        for i, current in enumerate(self.devices):
+            if current.uid == d.uid:
+                self.devices[i] = d
+                break
+        else:
+            self.devices.append(d)
+        self.hidden.difference_update(aliases(d))
+        self.hidden.discard(d.identity)
+
+    def discover(self, f, protected=()):
+        """Return (event, device). Never retarget an authenticated or manually entered device."""
+        f.validate()
+        if f.alias in self.hidden or f.identity in self.hidden:
+            return "hidden", None
+        incoming = Device.found(f)
+        for i, d in enumerate(self.devices):
+            if f.identity and f.identity == d.identity:
+                if d.ip != f.ip:
+                    # An announcement is only a hint. Require owner review before moving.
+                    return "moved", d
+                return "known", d
+            if f.ip != d.ip:
+                continue
+            if d.model == f.model and d.adapter == "mirror":
+                return "known", d
+            if same_endpoint(d, incoming) or (d.adapter in ("snap", "moon") and f.alias in aliases(d)):
+                if (
+                    d.automatic
+                    and not d.saved
+                    and d.uid not in protected
+                    and not d.pin
+                    and not d.camera
+                    and d.model == "Klipper / Moonraker"
+                    and incoming.adapter == "snap"
+                ):
+                    # Only refine an untouched, unauthenticated automatic tile.
+                    change = replace(incoming, uid=d.uid)
+                    self.devices[i] = change
+                    return "upgraded", change
+                if f.identity and not d.identity and d.model == f.model:
+                    self.devices[i] = replace(d, identity=f.identity)
+                    return "identified", self.devices[i]
+                return "known", d
+        if len(self.devices) >= MAX_AUTO:
+            return "limit", None
+        if any(other.name == incoming.name for other in self.devices):
+            incoming = replace(incoming, name=f"{incoming.name} · {incoming.ip}:{incoming.port}"[:64])
+        self.devices.append(incoming)
+        return "added", incoming

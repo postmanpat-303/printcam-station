@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1014">
+  <meta name="description" content="A free, open-source camera wall for 3D printers. Follow print progress, watch a mixed workshop and inspect local G-code on Windows, macOS or Linux.">
+  <meta name="referrer" content="no-referrer">
+  <meta property="og:title" content="PrintCam Station · Your printers in one view">
+  <meta property="og:description" content="Monitor different 3D printer brands together. Free for Windows, macOS and Linux.">
+  <meta property="og:image" content="https://postmanpat-303.github.io/printcam-station/preview-0.jpg">
+  <link rel="icon" type="image/svg+xml" href="mark.svg">
+  <link rel="stylesheet" href="site.css">
+  <title>PrintCam Station · 3D printer cameras and progress</title>
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#overview">Skip to content</a>
+  <header class="shell">
+    <a class="wordmark" href="#overview"><img src="mark.svg" width="38" height="38" alt="">PrintCam Station</a>
+    <nav aria-label="Main"><a href="#setup">Setup</a><a href="#printers">Printers</a><a href="#downloads">Downloads</a></nav>
+    <a class="git" href="https://github.com/postmanpat-303/printcam-station">GitHub <span aria-hidden="true">↗</span></a>
+  </header>
+  <main id="overview">
+    <section class="shell hero" aria-labelledby="main-heading">
+      <div class="intro">
+        <p class="eyebrow"><i></i> Free &amp; open source</p>
+        <h1 id="main-heading">Every print.<br><em>One screen.</em></h1>
+        <p class="lead">Watch your 3D printer cameras side by side. Check progress, layers and temperatures across brands from a single desktop app.</p>
+        <div class="actions">
+          <a class="primary" href="#downloads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Get PrintCam Station</a>
+          <a class="textlink" href="#printers">Check my printer <span>→</span></a>
+        </div>
+        <p class="platform">Windows &nbsp;/&nbsp; macOS &nbsp;/&nbsp; Linux</p>
+      </div>
+      <figure class="visual">
+        <button id="enlarge" aria-label="Enlarge the simulated dashboard" type="button"><img id="preview" src="preview-0.jpg" width="1440" height="974" alt="The Standard Dark demo wall with four simulated printer views"><span class="magnify" aria-hidden="true">⤢</span></button>
+        <figcaption><span>Demo <b>·</b> <strong id="theme">Standard Dark</strong></span><div id="themes" role="group" aria-label="Try a colour theme"></div></figcaption>
+      </figure>
+    </section>
+    <aside class="shell strip" aria-label="App highlights">
+      <div><strong>4, 6 or 9</strong><span>tiles per page</span></div>
+      <div><strong>75</strong><span>built-in model profiles</span></div>
+      <div><strong>8</strong><span>colour themes</span></div>
+      <div><strong>MIT</strong><span>free to use and change</span></div>
+    </aside>
+    <section id="setup" class="shell block">
+      <p class="eyebrow">01 &nbsp; / &nbsp; First launch</p>
+      <div class="split"><h2>Start with the setup<br>you already have.</h2><p>Keep your printer settings. Choose whether to allow online model lookups. Local discovery works either way, and there’s a fully offline demo.</p></div>
+      <div class="steps">
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M1.5 12h21"/><circle cx="12" cy="12" r="4"/></svg>
+          <h3>Find your printer</h3>
+          <p>Compatible services can appear automatically. Enter a local address for an unlisted machine. Klipper / Moonraker is first in the IP setup.</p>
+          <kbd>Ctrl</kbd> + <kbd>I</kbd>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 12h20M12 4v16"/></svg>
+          <h3>Check the picture</h3>
+          <p>Test the service, print data and camera separately. Direct views flag stale images. On Windows, you can also show a camera from an open supported slicer.</p>
+          <kbd>F11</kbd> for full screen
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+          <h3>Inspect a layer</h3>
+          <p>Drop in a local G-code file to see straight extrusion paths. Step through its layers or follow a matching printer report. No commands are sent.</p>
+          <kbd>Ctrl</kbd> + <kbd>O</kbd>
+        </article>
+      </div>
+      <a class="textlink" href="https://github.com/postmanpat-303/printcam-station/blob/main/COMPATIBILITY.md">Read the setup guide <span>↗</span></a>
+    </section>
+    <section id="printers" class="shell block">
+      <p class="eyebrow">02 &nbsp; / &nbsp; Compatibility</p>
+      <div class="split"><h2>Find your printer.</h2><p>Each feature has its own test result. Open a row for dimensions, setup guidance and the source. A listed profile alone doesn’t guarantee a camera connection.</p></div>
+      <div class="filters">
+        <input id="query" type="search" aria-label="Search by printer, brand or connection" placeholder="Search a brand, model or connection…" autocomplete="off">
+        <select id="filter" aria-label="Filter by hardware test">
+          <option value="all">All profiles</option><option value="tested">With a hardware report</option>
+          <option value="camera">Direct camera verified</option><option value="mirror">Slicer view verified</option>
+          <option value="unreported">Needs testing</option>
+        </select>
+      </div>
+      <div class="results">
+        <p id="count" aria-live="polite">Loading printer profiles…</p>
+        <div class="headings" aria-hidden="true"><span>Printer</span><span>Discovery</span><span>Camera</span><span>Print data</span><span>Slicer view</span></div>
+        <div id="rows"><a href="printers.json">Open the model catalogue</a></div>
+      </div>
+      <div class="next"><button class="outline" type="button" id="more" hidden>Show more printers</button>
+        <a class="textlink" href="https://github.com/postmanpat-303/printcam-station/issues/new/choose">Report a printer <span>↗</span></a>
+      </div>
+      <details class="unlisted"><summary>My model isn’t listed. Can I still use it?</summary>
+        <p>Yes, if you have a compatible service. Try <b>Add printer → Connect by IP</b> for Moonraker, OctoPrint, a Marlin report stream, PrusaLink, SDCP 3, Creality LAN or an independent JPEG or MJPEG camera. A Marlin report stream needs an existing bridge.</p>
+        <p>In <b>Find a profile</b>, names are matched on your computer. With permission, PrintCam also checks public profiles on GitHub. It can download dimensions, nozzle options and G-code information. A similar name is always a suggestion. The app cannot install a printer driver from a profile.</p>
+      </details>
+    </section>
+    <section id="downloads" class="shell block">
+      <p class="eyebrow">03 &nbsp; / &nbsp; Downloads</p>
+      <div class="split"><h2>Choose your system.</h2><p>All downloads include the same eight themes and offline demo. Slicer window views are available on Windows. Local printer support depends on firmware.</p></div>
+      <div id="packages" class="packages"><a href="https://github.com/postmanpat-303/printcam-station/releases/latest">Get the latest release on GitHub</a></div>
+      <p class="limits">Windows files are unsigned. The Mac app is ad-hoc signed without Apple notarisation. Your system may restrict launch. Linux packages are built on Ubuntu 24.04.</p>
+      <div class="next">
+        <a class="textlink" id="sums" href="https://github.com/postmanpat-303/printcam-station/releases/latest">SHA-256 checksums <span>↗</span></a>
+        <a class="textlink" href="https://github.com/postmanpat-303/printcam-station/releases">Release notes &amp; source <span>↗</span></a>
+      </div>
+    </section>
+    <section class="shell community">
+      <div><p class="eyebrow">From one workshop to another</p>
+        <h2>Help us test more printers.</h2>
+        <p>Tell us what connected, what failed or which printer we should try next. Please leave out access codes, serial numbers, addresses and camera URLs.</p>
+      </div>
+      <div class="actions">
+        <a class="primary" href="https://github.com/postmanpat-303/printcam-station/issues/new/choose">Share feedback <span>↗</span></a>
+        <a class="coffee" href="https://buymeacoffee.com/postmanpat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h14v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zm14 1h2a3 3 0 0 1 0 6h-2M6 3v2m4-2v2m4-2v2"/></svg>Buy me a coffee</a>
+      </div>
+    </section>
+  </main>
+  <footer class="shell">
+    <p>PrintCam Station by <a href="https://github.com/postmanpat-303">postmanpat-303</a> · MIT licence · Developed with AI assistance</p>
+    <p><a href="https://github.com/postmanpat-303/printcam-station/blob/main/SECURITY.md">Privacy &amp; security</a> · <a href="Lucide.txt">Lucide &amp; Feather icons</a> · <a href="https://github.com/postmanpat-303/printcam-station/blob/main/NOTICES.md">All credits</a></p>
+  </footer>
+  <dialog id="lightbox" aria-label="Enlarged dashboard preview"><button id="close" type="button" aria-label="Close preview">×</button><img id="large" src="preview-0.jpg" alt="Larger simulated dashboard preview"></dialog>
+</body>
+</html>

@@ -1,0 +1,774 @@
+"""Setup is progressive. Only the fields for the selected connection are shown."""
+
+import uuid
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QPushButton,
+    QSpinBox,
+    QWidget,
+)
+
+from . import COFFEE, REPO, SITE, __version__, mirror
+from .catalog import ADAPTERS, GENERIC, MODEL_COUNT, PROFILES, matches
+from .devices import Device, service_address
+from .themes import DEFAULT_THEME, THEMES
+from .widgets import Dialog, badge, button, col, glyph, icon_mark, label, link, panel, row
+
+
+def confirm(owner, title, detail, action):
+    msg = QMessageBox(owner)
+    msg.setWindowTitle("PrintCam Station")
+    msg.setTextFormat(Qt.TextFormat.PlainText)
+    msg.setText(title)
+    msg.setInformativeText(detail)
+    action_button = msg.addButton(action, QMessageBox.ButtonRole.AcceptRole)
+    cancel = msg.addButton(QMessageBox.StandardButton.Cancel)
+    msg.setDefaultButton(cancel)
+    msg.exec()
+    return msg.clickedButton() == action_button
+
+
+class About(Dialog):
+    def __init__(self, owner):
+        super().__init__(owner, "About", 535, 565)
+        box = panel()
+        hero = row(box, 15, 16)
+        hero.addWidget(badge(icon_mark(self.t, 55)))
+        desc = col(gap=3)
+        desc.addWidget(label("PrintCam Station", 20, True))
+        desc.addWidget(label(f"Version {__version__}   /   MIT licence", 13, False, "muted"))
+        hero.addLayout(desc, 1)
+        self.content.addWidget(box)
+        self.content.addWidget(
+            label("A single window for the printers in your workshop.", 17, True, wrap=True)
+        )
+        self.content.addWidget(
+            label(
+                "Built by postmanpat-303 with AI assistance. Free to use, change and share. PrintCam Station has no print controls or tracking. A mirrored slicer may use its own cloud service.",
+                14,
+                False,
+                "muted",
+                True,
+            )
+        )
+        self.content.addWidget(
+            label(
+                f"{MODEL_COUNT} model profiles • Support varies by firmware and camera. Check the connection notes for your printer.",
+                14,
+                False,
+                "muted",
+                True,
+            )
+        )
+        feedback = REPO + "/issues/new/choose"
+        self.content.addWidget(button("Give feedback", link(feedback), "", "message", feedback))
+        self.content.addWidget(button("Buy me a coffee", link(COFFEE), "coffee", "cup", COFFEE))
+        self.content.addWidget(
+            label(
+                "If this saves you a trip to the workshop, you can support development.",
+                13,
+                False,
+                "muted",
+                True,
+            )
+        )
+        self.content.addWidget(
+            label(
+                "Icons by Lucide and its contributors, including Feather by Cole Bemis.",
+                13,
+                False,
+                "muted",
+                True,
+            )
+        )
+        links = row(gap=6)
+        for t, url in [
+            ("GitHub", REPO),
+            ("Setup guide", SITE + "#setup"),
+            ("Lucide", "https://lucide.dev/license"),
+            ("Licences", REPO + "/blob/main/NOTICES.md"),
+        ]:
+            links.addWidget(button(t, link(url), "small", "external", url, size=14))
+        self.content.addLayout(links)
+        self.actions.addStretch()
+        self.actions.addWidget(button("Close", self.accept, "primary"))
+
+
+class ThemeButton(QPushButton):
+    def __init__(self, t):
+        super().__init__()
+        self.theme = t
+        self.setAccessibleName(t.name)
+        self.setFixedHeight(64)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAutoDefault(False)
+        wrap = row(self, 11, 12)
+        for _i, c in enumerate([t.bg, t.accent, t.secondary]):
+            spot = QFrame()
+            spot.setFixedSize(21, 27)
+            spot.setStyleSheet(f"background:{c}; border:1px solid {t.line}; border-radius:5px;")
+            spot.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            wrap.addWidget(spot)
+        self.text_label = label(t.name, 15, True)
+        wrap.addWidget(self.text_label, 1)
+        self.check = label()
+        wrap.addWidget(self.check)
+        for child in self.findChildren(QWidget):
+            child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def choose(self, selected):
+        t = self.theme
+        self.setStyleSheet(
+            f"QPushButton {{ background:{t.panel}; border:{'2px solid ' + t.accent if selected else '1px solid ' + t.line}; border-radius:10px; }} QPushButton:hover, QPushButton:focus {{border:2px solid {t.secondary};}}"
+        )
+        self.text_label.setStyleSheet(f"color:{t.text}")
+        self.check.setPixmap(glyph("check", t.accent, 21)) if selected else self.check.clear()
+        self.setAccessibleDescription("Selected" if selected else "Preview theme")
+
+
+class Appearance(Dialog):
+    def __init__(self, owner):
+        super().__init__(owner, "Colour theme", 640, 501)
+        self.initial = owner.theme
+        self.buttons = []
+        self.content.addWidget(
+            label("Choose a palette to preview it. Camera colours stay the same.", 14, False, "muted", True)
+        )
+        for i, t in enumerate(THEMES.values()):
+            if i % 2 == 0:
+                line = row(gap=10)
+                self.content.addLayout(line)
+            b = ThemeButton(t)
+            b.choose(t == self.initial)
+            b.clicked.connect(lambda checked=False, palette=t: self.preview(palette))
+            self.buttons.append(b)
+            line.addWidget(b, 1)
+        self.actions.addWidget(button("Reset to dark", lambda: self.preview(DEFAULT_THEME), "quiet"))
+        self.actions.addStretch()
+        self.actions.addWidget(button("Cancel", self.reject))
+        self.actions.addWidget(button("Use theme", self.accept, "primary", "check"))
+
+    def preview(self, t):
+        self.owner.apply_theme(t)
+        for b in self.buttons:
+            b.choose(b.theme == t)
+
+    def done(self, result):
+        if result == self.DialogCode.Accepted:
+            self.owner.wall.theme = self.owner.theme.name
+            self.owner.save()
+        else:
+            self.owner.apply_theme(self.initial)
+        super().done(result)
+
+
+class Models(Dialog):
+    def __init__(self, owner, allow_ip=True):
+        super().__init__(owner, "Add a printer", 610, 630)
+        self.model = None
+        self.by_ip = False
+        self.finder = False
+        self.address = ""
+        self.allow_ip = allow_ip
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(
+            "Search by model, connection or IP address" if allow_ip else "Search printer models"
+        )
+        self.search.setAccessibleName("Search printer models")
+        self.search.setClearButtonEnabled(True)
+        self.search.addAction(
+            QIcon(glyph("search", self.t.muted, 18)), QLineEdit.ActionPosition.LeadingPosition
+        )
+        searchbar = row(gap=8)
+        searchbar.addWidget(self.search, 1)
+        if allow_ip:
+            searchbar.addWidget(
+                button("Connect by IP", self.use_ip, "", "lan", "Connect without a listed model")
+            )
+        self.body.insertLayout(1, searchbar)
+        self.results = QListWidget()
+        self.results.setAccessibleName("Printer profiles")
+        self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.results.setUniformItemSizes(True)
+        self.body.insertWidget(2, self.results, 2)
+        self.details = label("", 14, False, "muted", True)
+        self.content.addWidget(self.details)
+        self.source = button("Manufacturer specifications", self.open_source, "quiet", "external", size=14)
+        self.content.addWidget(self.source, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.scroll.setFixedHeight(180)
+        self.go = button("Continue", self.accept, "primary", "right")
+        self.count = label("", 13, False, "muted")
+        self.actions.addWidget(self.count)
+        self.actions.addWidget(
+            button("Find a profile", self.lookup, "quiet", "search", "Look for an unlisted printer")
+        )
+        self.actions.addStretch()
+        self.actions.addWidget(button("Cancel", self.reject))
+        self.actions.addWidget(self.go)
+        self.results.currentItemChanged.connect(self.changed)
+        self.results.itemDoubleClicked.connect(lambda _: self.accept())
+        self.search.textChanged.connect(self.filter)
+        self.search.returnPressed.connect(self.proceed)
+        self.filter("")
+        self.search.setFocus()
+
+    def lookup(self):
+        self.finder = True
+        self.accept()
+
+    def use_ip(self):
+        self.by_ip = True
+        value = self.search.text().strip()
+        if value.count(".") >= 3 or "://" in value:
+            self.address = value
+        self.accept()
+
+    def proceed(self):
+        if self.allow_ip and self.search.text().count(".") >= 3:
+            self.use_ip()
+        elif self.model:
+            self.accept()
+        elif self.search.text().strip():
+            self.lookup()
+
+    def filter(self, text):
+        self.results.blockSignals(True)
+        self.results.clear()
+        for title, p in matches(text):
+            a = ADAPTERS[p.adapter]
+            suffix = a.label if p.brand else "Generic connection"
+            if p.brand == "Anycubic":
+                suffix = "Slicer window or LAN" if mirror.WINDOWS else "LAN or external camera"
+            item = QListWidgetItem(f"{title}     ·     {suffix}")
+            item.setData(Qt.ItemDataRole.UserRole, title)
+            self.results.addItem(item)
+        self.count.setText(f"{self.results.count()} options")
+        self.results.blockSignals(False)
+        if self.results.count():
+            self.results.setCurrentRow(0)
+        else:
+            self.changed(None)
+
+    def open_source(self):
+        if self.model:
+            link(PROFILES[self.model].source)()
+
+    def changed(self, item, *args):
+        self.model = item.data(Qt.ItemDataRole.UserRole) if item else None
+        self.go.setEnabled(bool(item))
+        if not item:
+            self.details.setMinimumHeight(40)
+            self.details.setText(
+                "No exact match. Choose Find a profile to look up this model, or Connect by IP to use a known service."
+                if self.allow_ip
+                else "Try a family name, OctoPrint, Klipper or a JPEG camera."
+            )
+            self.source.hide()
+            return
+        p = PROFILES[self.model]
+        self.details.setText(
+            "   ·   ".join(filter(None, [p.process, p.size, p.tier, p.camera]))
+            + ("  " + p.note if p.note else "")
+            + "\n"
+            + p.evidence
+            if p.brand
+            else ADAPTERS[p.adapter].guidance
+        )
+        self.source.setVisible(bool(p.source))
+        self.details.setMinimumHeight(self.details.heightForWidth(self.desired.width() - 80) + 4)
+
+
+def field(layout, title, w):
+    box = QWidget()
+    lines = col(box, gap=5)
+    lab = label(title, 13, True)
+    lab.setBuddy(w)
+    w.setAccessibleName(title)
+    lines.addWidget(lab)
+    lines.addWidget(w)
+    layout.addWidget(box)
+    return box, lab
+
+
+class Edit(Dialog):
+    def __init__(self, owner, model, d=None, *, quick=False, prefill=""):
+        super().__init__(
+            owner,
+            "Connect by IP"
+            if quick
+            else "Connect printer"
+            if not d or not d.confirmed
+            else "Printer settings",
+            555,
+            700,
+        )
+        self.quick = quick
+        self.suggested = ""
+        self.theme = self.t
+        self.d = d
+        self.result_data = None
+        self.model = model
+        p = PROFILES[model]
+        self.p = p
+        top = panel()
+        head = row(top, gap=12, margin=13)
+        head.addWidget(badge(glyph("lan" if quick else "print" if p.brand else "cam", self.t.accent, 26)))
+        desc = col(gap=3)
+        desc.addWidget(label("Connect without a model number" if quick else model, 17, True, wrap=True))
+        desc.addWidget(
+            label(
+                "Choose the service your printer or print server provides."
+                if quick
+                else "  ·  ".join(filter(None, [p.size, p.tier, p.camera])),
+                12,
+                False,
+                "muted",
+                True,
+            )
+        )
+        head.addLayout(desc, 1)
+        if p.source:
+            head.addWidget(
+                button("", link(p.source), "icon", "external", "View manufacturer specifications")
+            )
+        self.content.addWidget(top)
+        self.moved = owner.moves.get(d.uid) if d else None
+        if self.moved:
+            self.content.addWidget(
+                label(
+                    "This printer announced a new address. Verify it before entering a key again.",
+                    13,
+                    False,
+                    "warn",
+                    True,
+                )
+            )
+            self.content.addWidget(button("Use " + self.moved, self.move_ip))
+        self.name = QLineEdit(d.name if d else model)
+        self.name.setMaxLength(64)
+        field(self.content, "Display name", self.name)
+        self.method = QComboBox()
+        if quick:
+            for name, a in GENERIC.items():
+                self.method.addItem("OctoPrint (including Marlin)" if a == "octo" else name, a)
+            if prefill and any(
+                v in prefill.lower() for v in ("?action=", ".jpg", "/video", ".mjpg", "/stream")
+            ):
+                self.method.setCurrentIndex(self.method.findData("camera"))
+        else:
+            for a in p.choices(mirror.WINDOWS):
+                self.method.addItem(ADAPTERS[a].label, a)
+        if d and d.adapter != "identify":
+            self.method.setCurrentIndex(max(0, self.method.findData(d.adapter)))
+        elif not quick and mirror.WINDOWS and p.vendor == "Anycubic":
+            # A factory-configured printer can keep the mobile app in cloud mode.
+            self.method.setCurrentIndex(self.method.findData("mirror"))
+        mode, _ = field(self.content, "Connection", self.method)
+        mode.setVisible(self.method.count() > 1)
+        self.hint = label("", 13, False, "muted", True)
+        self.content.addWidget(self.hint)
+        self.host = QLineEdit((f"{d.ip}:{d.port}" if d.adapter == "marlin" else d.ip) if d else prefill)
+        self.host.setPlaceholderText("192.168.1.50")
+        self.host.setMaxLength(512)
+        self.host_box, self.host_label = field(self.content, "Printer address", self.host)
+        self.title = QComboBox()
+        self.areas = {d.source: (d.view_area, d.status_area)} if d and d.source else {}
+        self.window_box, _ = field(self.content, "Open slicer window", self.title)
+        self.refresh = button("Refresh windows", self.populate, "small", "retry")
+        self.adjust = button(
+            "Adjust areas", self.adjust_areas, "small", "expand", "Adjust the camera and status crops"
+        )
+        window_actions = row(gap=8)
+        window_actions.addWidget(self.refresh)
+        window_actions.addWidget(self.adjust)
+        window_actions.addStretch()
+        self.title.currentIndexChanged.connect(
+            lambda: self.adjust.setEnabled(bool(self.title.currentData()))
+        )
+        self.content.addLayout(window_actions)
+        self.serial = QLineEdit(d.serial if d else "")
+        self.serial_box, _ = field(self.content, "Serial number for status", self.serial)
+        self.key = QLineEdit()
+        self.key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.key.setMaxLength(256)
+        self.key_box, self.key_label = field(self.content, "Access key", self.key)
+        self.old = owner.secrets.get(d.uid, "") if d else ""
+        self.remember = QCheckBox("Remember in this computer’s secure store")
+        self.remember.setChecked(bool(d and d.saved))
+        self.content.addWidget(self.remember)
+        self.forget = QCheckBox("Forget saved key")
+        self.content.addWidget(self.forget)
+        self.url = QLineEdit(d.camera if d else prefill if self.method.currentData() == "camera" else "")
+        self.url.setPlaceholderText("http://192.168.1.50:8080/?action=stream")
+        self.url_box, self.url_label = field(self.content, "Camera URL", self.url)
+        self.more = QCheckBox("Camera options and custom port")
+        self.content.addWidget(self.more)
+        self.port = QSpinBox()
+        self.port.setRange(1, 65535)
+        self.port_box, _ = field(self.content, "Service port", self.port)
+        self.video = QCheckBox("Show camera")
+        self.video.setChecked(d.video if d else True)
+        self.content.addWidget(self.video)
+        self.auto_orient = QCheckBox("Use the camera orientation reported by Moonraker")
+        self.auto_orient.setChecked(not d or (d.auto_orient and not d.rotate and not d.flip))
+        self.content.addWidget(self.auto_orient)
+        self.turn = QComboBox()
+        self.turn.addItems(["Upright", "90° clockwise", "180°", "90° left"])
+        self.turn.setCurrentIndex(d.rotate // 90 if d else 0)
+        self.turn_box, _ = field(self.content, "Orientation", self.turn)
+        self.flip = QCheckBox("Flip camera horizontally")
+        self.flip.setChecked(bool(d and d.flip))
+        self.content.addWidget(self.flip)
+        self.reset_pin = QCheckBox("Recheck certificate on next connection")
+        self.content.addWidget(self.reset_pin)
+        self.trust = label("", 12, False, "warn", True)
+        self.content.addWidget(self.trust)
+        self.error = label("", 13, False, "bad", True)
+        self.error.hide()
+        self.body.insertWidget(2, self.error)
+        if d:
+            self.actions.addWidget(button("Remove", self.remove, "danger", "trash"))
+        self.actions.addStretch()
+        self.actions.addWidget(button("Cancel", self.reject))
+        self.test_button = button(
+            "Check", self.try_connection, "", "scan", "Check status and camera before saving"
+        )
+        self.actions.addWidget(self.test_button)
+        self.actions.addWidget(button("Connect", self.validate, "primary", "check"))
+        self.method.currentIndexChanged.connect(self.switch)
+        self.more.toggled.connect(self.visibility)
+        self.auto_orient.toggled.connect(self.visibility)
+        self.url.textChanged.connect(self.visibility)
+        self.port.valueChanged.connect(self.visibility)
+        self.host.textChanged.connect(self.visibility)
+        self.serial.textChanged.connect(self.visibility)
+        self.forget.toggled.connect(self.visibility)
+        self.switch()
+        if d and d.ip and ADAPTERS[self.method.currentData()].required:
+            self.key.setFocus()
+        elif self.method.currentData() == "camera":
+            self.url.setFocus()
+        else:
+            self.host.setFocus()
+
+    def adjust_areas(self):
+        from .framing import Areas
+
+        title = self.title.currentData()
+        if not title:
+            return
+        dialog = Areas(self, self.p.vendor, title, self.areas.get(title, ((), ())))
+        if dialog.exec():
+            self.areas[title] = tuple(dialog.areas)
+        dialog.deleteLater()
+
+    def populate(self):
+        chosen = self.title.currentData() or (self.d.source if self.d else "")
+        self.title.clear()
+        self.title.addItem("Select a window…", "")
+        for text, handle in sorted(mirror.windows(self.p.vendor).items()):
+            if handle and text != mirror.VIDEO_PANEL:
+                self.title.addItem(text, text)
+        if self.title.findData(chosen) > 0:
+            self.title.setCurrentIndex(self.title.findData(chosen))
+        elif not chosen and self.title.count() == 2:
+            self.title.setCurrentIndex(1)
+
+    def move_ip(self):
+        self.host.setText(self.moved)
+        self.key.clear()
+        self.key.setFocus()
+
+    def switch(self):
+        a = self.method.currentData()
+        spec = ADAPTERS[a]
+        if self.quick:
+            title = next(name for name, kind in GENERIC.items() if kind == a)
+            if self.name.text() == self.model:
+                self.name.setText(title)
+            self.model = title
+            self.p = PROFILES[title]
+        self.error.hide()
+        self.test_button.setVisible(a != "mirror" and not self.owner.offline)
+        self.host.setPlaceholderText(
+            "192.168.1.50:5001"
+            if a == "marlin"
+            else "192.168.1.50 or 192.168.1.50:7125"
+            if a == "moon"
+            else "192.168.1.50"
+        )
+        self.hint.setText(spec.guidance)
+        if a == "mirror" and self.p.vendor == "Anycubic":
+            self.hint.setText(
+                "Keep Anycubic Cloud and the mobile app. Open Slicer Next → Workbench → Cloud Printer and start the camera. Leave the window open behind PrintCam. This mirrors part of the window, so keep that tab selected."
+            )
+        elif a == "mirror" and self.p.vendor == "Bambu Lab":
+            self.hint.setText(
+                "Open Bambu Studio → Device → Status and play the camera. Leave Studio open with the correct printer selected. This mirrors Studio and its full-screen camera. If Studio pauses the video, press Play there."
+            )
+        elif a.startswith("bambu") and mirror.WINDOWS:
+            self.hint.setText(
+                spec.guidance + " To use an open Bambu Studio camera instead, choose Slicer window."
+            )
+        elif a == "kobra":
+            self.hint.setText(
+                spec.guidance
+                + (
+                    " To keep cloud mode, choose Slicer window."
+                    if mirror.WINDOWS
+                    else " In cloud mode you can use a separate local camera."
+                )
+            )
+        self.key.clear()
+        self.port.setValue(self.d.port if self.d and self.d.adapter == a else spec.port or 1)
+        if a == "mirror":
+            self.populate()
+        if a == "camera" and not self.url.text() and self.host.text() and self.p.adapter != "camera":
+            sample = ADAPTERS[self.p.adapter].sample
+            if sample:
+                self.url.setText("http://" + self.host.text() + sample)
+        self.visibility()
+
+    def same(self):
+        a = self.method.currentData()
+        return bool(
+            self.d
+            and self.d.model == self.model
+            and a == self.d.adapter
+            and self.host.text().strip() == self.d.ip
+            and (not ADAPTERS[a].port or self.port.value() == self.d.port)
+            and (a != "flash" or self.serial.text().strip() == self.d.serial)
+        )
+
+    def visibility(self):
+        a = self.method.currentData()
+        spec = ADAPTERS[a]
+        more = self.more.isChecked()
+        self.host_box.setVisible(a not in {"camera", "mirror"})
+        self.host_label.setText(
+            "Report stream address and port"
+            if a == "marlin"
+            else "Print server address"
+            if a in ("moon", "octo")
+            else "Printer address"
+        )
+        self.window_box.setVisible(a == "mirror")
+        self.refresh.setVisible(a == "mirror")
+        self.adjust.setVisible(a == "mirror")
+        self.serial_box.setVisible(a == "flash")
+        self.key_box.setVisible(bool(spec.key))
+        self.key_label.setText(spec.key + ("" if spec.required else " (optional)"))
+        self.key.setAccessibleName(spec.key)
+        stored = bool(self.old and self.same() and not self.forget.isChecked())
+        self.key.setPlaceholderText("Leave blank to keep existing key" if stored else "Enter " + spec.key)
+        self.remember.setVisible(bool(spec.key))
+        self.forget.setVisible(bool(self.d and self.d.saved and self.same()))
+        self.url_box.setVisible(
+            a != "mirror"
+            and (
+                a in {"camera", "prusa", "bambu-status", "marlin"}
+                or more
+                or bool(self.url.text())
+                or bool(self.d and self.d.camera)
+            )
+        )
+        self.url_label.setText("Camera URL" if a == "camera" else "Camera URL (optional override)")
+        self.more.setVisible(a != "mirror")
+        self.video.setVisible(more and a not in {"camera", "mirror"})
+        self.port_box.setVisible(more and spec.port > 0 and not a.startswith("bambu"))
+        use_auto = a in ("moon", "qidi") and not self.url.text().strip()
+        self.auto_orient.setVisible(more and use_auto)
+        manual = more and a != "mirror" and not (use_auto and self.auto_orient.isChecked())
+        self.turn_box.setVisible(manual)
+        self.flip.setVisible(manual)
+        self.reset_pin.setVisible(bool(self.d and self.d.pin and self.same() and a.startswith("bambu")))
+        if a.startswith("bambu"):
+            self.trust.setText(
+                "Verify the printer address. The first connection remembers its certificate."
+            )
+        elif spec.key:
+            self.trust.setText(
+                "This local API uses HTTP. Only enter a key on a trusted network after verifying the address."
+            )
+        elif a == "camera":
+            self.trust.setText("Use a trusted local address. Avoid URLs that contain passwords or tokens.")
+        else:
+            self.trust.setText("")
+        self.trust.setVisible(bool(self.trust.text()))
+
+    def remove(self):
+        if confirm(
+            self,
+            "Remove this printer?",
+            "Its stored key will be deleted from PrintCam Station. You can show it again from Discovery.",
+            "Remove",
+        ):
+            self.result_data = ("remove", self.d)
+            self.accept()
+
+    def try_connection(self):
+        values = self.collect()
+        if not values or self.owner.offline:
+            return
+        from .check import Check
+
+        d, key, persist = values
+        dialog = Check(self, d, key)
+        if dialog.exec():
+            self.result_data = ("keep", dialog.device, key, persist)
+            self.accept()
+        dialog.deleteLater()
+
+    def validate(self):
+        values = self.collect()
+        if values:
+            self.result_data = ("keep", *values)
+            self.accept()
+
+    def collect(self):
+        try:
+            a = self.method.currentData()
+            spec = ADAPTERS[a]
+            port = self.port.value() if spec.port else 0
+            if a not in ("camera", "mirror"):
+                host, port = service_address(self.host.text(), a, port)
+                if spec.port and port != self.port.value():
+                    self.port.setValue(port)
+                    self.more.setChecked(True)
+                if a != "marlin":
+                    self.host.setText(host)
+            same = self.same()
+            address = (
+                host if a not in ("camera", "mirror") else self.d.ip if a == "mirror" and self.d else ""
+            )
+            serial = self.serial.text().strip() if a == "flash" else ""
+            key = self.key.text().strip() if spec.key else ""
+            if self.forget.isChecked() and same and key:
+                raise ValueError("Uncheck Forget to replace the saved key.")
+            if not key and spec.key and same and not self.forget.isChecked():
+                key = self.old
+            forget = bool(same and self.forget.isChecked())
+            if spec.required and not key and not forget:
+                raise ValueError("Enter the " + spec.key + " to connect.")
+            if (
+                a.startswith("bambu")
+                and key
+                and not (key.isascii() and 4 <= len(key) <= 32 and key.isprintable())
+            ):
+                raise ValueError("Check the LAN access code.")
+            if a == "flash" and bool(serial) != bool(key):
+                raise ValueError(
+                    "Use both the serial and check code for status, or leave both blank for video."
+                )
+            if key and (not key.isascii() or not key.isprintable()):
+                raise ValueError("Check the key for invalid characters.")
+            pin = self.d.pin if same else ""
+            if pin and self.reset_pin.isChecked():
+                if not confirm(
+                    self,
+                    "Trust a new printer certificate?",
+                    "Verify that the IP address belongs to your printer first. The next connection will remember its current certificate.",
+                    "Recheck",
+                ):
+                    return
+                pin = ""
+            url = self.url.text().strip() if a != "mirror" else ""
+            if url and "://" not in url:
+                url = "http://" + url
+            source = self.title.currentData() if a == "mirror" else ""
+            view_area, status_area = self.areas.get(source, ((), ()))
+            auto_orient = a in ("moon", "qidi") and not url and self.auto_orient.isChecked()
+            d = Device(
+                self.name.text().strip(),
+                self.model,
+                address,
+                a,
+                port,
+                camera=url,
+                hint=self.suggested or (self.d.hint if self.d else ""),
+                source=source,
+                view_area=view_area,
+                status_area=status_area,
+                serial=serial,
+                uid=self.d.uid if self.d else uuid.uuid4().hex,
+                identity=self.d.identity
+                if self.d and (address == self.d.ip or address == self.moved)
+                else "",
+                pin=pin,
+                confirmed=not (forget and spec.required),
+                auto_orient=self.auto_orient.isChecked(),
+                rotate=0 if auto_orient else self.turn.currentIndex() * 90,
+                flip=False if auto_orient else self.flip.isChecked(),
+                video=self.video.isChecked() or a in ("camera", "mirror"),
+            )
+            d.validation(mirror.WINDOWS)
+            self.owner.validate_unique(d)
+            self.error.hide()
+            return d, key, self.remember.isChecked()
+        except ValueError as ex:
+            self.error.setText(str(ex))
+            self.error.show()
+            return
+
+
+class Scan(Dialog):
+    def __init__(self, owner):
+        from .finder import DISCLOSURE
+
+        super().__init__(owner, "Discovery", 522, 558)
+        self.enabled = QCheckBox("Find printers while PrintCam Station is open")
+        self.enabled.setChecked(owner.wall.scan)
+        self.content.addWidget(self.enabled)
+        self.content.addWidget(
+            label(
+                "On a trusted network, compatible local cameras appear as printers announce themselves. Locked devices wait for you to connect. No addresses are tried in sequence.",
+                14,
+                False,
+                "muted",
+                True,
+            )
+        )
+        self.content.addWidget(label("Supported announcements", 15, True))
+        self.content.addWidget(
+            label(
+                "Snapmaker U1, Bambu Lab, Anycubic Kobra X and S1, SDCP 3, Moonraker and OctoPrint. Availability depends on network and firmware.",
+                14,
+                False,
+                "muted",
+                True,
+            )
+        )
+        self.lookup = QCheckBox("Check online for new printer models")
+        self.lookup.setChecked(owner.wall.lookup is True)
+        self.content.addWidget(self.lookup)
+        self.content.addWidget(label(DISCLOSURE, 13, False, "muted", True))
+        self.restore = QCheckBox("Show removed printers again")
+        self.restore.setEnabled(bool(owner.wall.hidden))
+        self.content.addWidget(self.restore)
+        if owner.warnings:
+            self.content.addWidget(label("\n".join(sorted(owner.warnings)), 13, False, "warn", True))
+        self.actions.addStretch()
+        self.actions.addWidget(button("Cancel", self.reject))
+        self.go = button("Find now" if owner.wall.scan else "Save", self.accept, "primary", "scan")
+        self.enabled.toggled.connect(lambda on: self.go.setText("Find now" if on else "Save"))
+        self.actions.addWidget(self.go)
+
+    def done(self, result):
+        if result == self.DialogCode.Accepted:
+            self.owner.wall.scan = self.enabled.isChecked()
+            if self.lookup.isChecked() != self.owner.wall.lookup:
+                self.owner.set_lookup(self.lookup.isChecked())
+            if self.restore.isChecked():
+                self.owner.wall.hidden.clear()
+            self.owner.restart_scan()
+            self.owner.save()
+        super().done(result)

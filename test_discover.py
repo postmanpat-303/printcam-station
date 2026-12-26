@@ -1,10 +1,11 @@
 import unittest
-from discover import bambu, anycubic, private
+
+from discover import anycubic, bambu, private
 
 
 class Discovery(unittest.TestCase):
     def test_bambu(self):
-        for key, kind in [("N1", "A1 mini"), ("N7", "P2S"), ("N2S", None)]:
+        for key, kind in [("N1", "A1 mini"), ("N7", "P2S"), ("N2S", "A1"), ("unknown", None)]:
             self.assertEqual(bambu(f"DevModel.bambu.com: {key}\r\n".encode()), kind)
 
     def test_ignore_unrelated(self):

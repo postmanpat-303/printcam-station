@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.postmanpat_303.PrintCamStation</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>PrintCam Station</name>
+  <summary>Monitor 3D printer cameras and print progress in one window</summary>
+  <developer id="io.github.postmanpat_303">
+    <name>postmanpat-303</name>
+  </developer>
+  <description>
+    <p>Watch your 3D printers from one desktop. Place compatible local camera feeds next to job progress, layer counts, temperatures and time remaining. Enlarge a printer for a closer look or rotate through pages in a larger workshop.</p>
+    <p>Open the offline demo to try the controls. On a trusted network, Discovery can find nearby printers that advertise a supported service. Availability of video and job details depends on the printer, firmware and connection.</p>
+    <p>This app monitors your workshop. It has no controls for starting prints, changing temperatures or moving a printer.</p>
+  </description>
+  <launchable type="desktop-id">printcam-station.desktop</launchable>
+  <provides><binary>printcam-station</binary></provides>
+  <url type="homepage">https://postmanpat-303.github.io/printcam-station/</url>
+  <url type="bugtracker">https://github.com/postmanpat-303/printcam-station/issues</url>
+  <url type="vcs-browser">https://github.com/postmanpat-303/printcam-station</url>
+  <url type="help">https://postmanpat-303.github.io/printcam-station/#setup</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Standard Dark with four simulated printer feeds</caption>
+      <image type="source" width="1440" height="974">https://postmanpat-303.github.io/printcam-station/preview-0.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>The same demo in Synthwave</caption>
+      <image type="source" width="1440" height="974">https://postmanpat-303.github.io/printcam-station/preview-1.jpg</image>
+    </screenshot>
+  </screenshots>
+  <categories><category>Utility</category></categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-26">
+      <description><p>First desktop release with local discovery, camera layouts, eight colour themes and an offline demo.</p></description>
+    </release>
+  </releases>
+</component>

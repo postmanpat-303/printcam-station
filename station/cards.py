@@ -1,0 +1,416 @@
+"""A camera tile separates feed freshness, telemetry freshness and user actions."""
+
+import time
+from dataclasses import dataclass, field
+
+from PySide6.QtCore import QPoint, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
+from PySide6.QtWidgets import QFrame, QMenu, QProgressBar, QSizePolicy, QWidget
+
+from .devices import Device
+from .mirror import WINDOWS, Mirror
+from .monitor import Picture
+from .telemetry import Job
+from .widgets import CutLabel, button, col, font, glyph, label, row
+
+
+@dataclass
+class State:
+    d: Device
+    picture: Picture | None = None
+    job: Job | None = None
+    updated: float = 0
+    status_error: str = ""
+    camera_error: str = ""
+    locked: str = ""
+    started: float = field(default_factory=time.monotonic)
+
+    def update(self, events):
+        for k in ("picture", "job", "updated", "status_error", "camera_error", "locked"):
+            if k in events:
+                setattr(self, k, events[k])
+
+    def recent_job(self, now):
+        limit = 35 if self.d.adapter.startswith("bambu") else 24
+        return self.job if self.job and not self.status_error and now - self.updated < limit else None
+
+    def health(self, now):
+        if self.picture:
+            return "Stale" if self.camera_error else self.picture.health(now)
+        return ""
+
+
+class View(QWidget):
+    def __init__(self, card):
+        super().__init__()
+        self.card = card
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+        self.setMinimumHeight(72)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName("Enlarge " + card.state.d.name)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pix = None
+        self.badge = ""
+        self.note = ""
+        self.symbol = "cam"
+        self.last_jpg = None
+        self.action = button("", self.open_settings, "primary")
+        self.action.setParent(self)
+        self.action.hide()
+        self.action.setMinimumHeight(32)
+        self.hover = False
+        self.mirroring = False
+        self.target = False
+
+    def open_settings(self):
+        self.card.owner.edit(self.card.state.d.uid)
+
+    def resizeEvent(self, event):
+        self.arrange_action()
+        super().resizeEvent(event)
+
+    def arrange_action(self):
+        if self.action.isHidden():
+            return
+        self.action.adjustSize()
+        self.action.move(
+            (self.width() - self.action.width()) // 2,
+            max((self.height() - self.action.height()) // 2, self.height() // 2 + 2),
+        )
+
+    def apply(self, badge, note, symbol, action, picture):
+        jpg = picture.jpeg if picture else None
+        dirty = (self.badge, self.note, self.symbol, self.action.text()) != (badge, note, symbol, action)
+        if self.last_jpg is not jpg:
+            self.pix = None
+            self.last_jpg = jpg
+            if jpg:
+                p = QPixmap()
+                if p.loadFromData(jpg, "JPG"):
+                    self.pix = p
+            dirty = True
+        if not dirty:
+            return
+        self.badge, self.note, self.symbol = badge, note, symbol
+        self.action.setText(action)
+        self.action.setVisible(bool(action))
+        self.arrange_action()
+        self.setToolTip(note or ("Back to wall" if self.card.owner.zoom else "Click to enlarge"))
+        self.update()
+
+    def paintEvent(self, event):
+        t = self.card.owner.theme
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()), 8, 8)
+        p.setClipPath(path)
+        w, h = self.width(), self.height()
+        p.fillPath(path, QColor("#06080c" if self.pix or self.mirroring else t.well))
+        if self.mirroring:
+            p.end()
+            return
+        if self.pix:
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            size = self.pix.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
+            p.drawPixmap(
+                QRect((w - size.width()) // 2, (h - size.height()) // 2, size.width(), size.height()),
+                self.pix,
+            )
+            if self.badge == "Stale":
+                p.fillRect(self.rect(), QColor(0, 0, 0, 108))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setFont(font(11, True))
+            value = self.badge.upper()
+            width = p.fontMetrics().horizontalAdvance(value) + 29
+            p.setBrush(QColor(3, 6, 12, 188))
+            p.drawRoundedRect(QRectF(11, 10, width, 23), 6, 6)
+            dot = (
+                "#ffb965"
+                if value in ("STALE", "UNCHANGED")
+                else "#afccff"
+                if value == "DEMO"
+                else "#67efbf"
+            )
+            p.setBrush(QColor(dot))
+            p.drawEllipse(QRectF(20, 18, 7, 7))
+            p.setPen(QColor("#ffffff"))
+            p.drawText(33, 26, value)
+            if self.hover or self.hasFocus() or self.card.owner.zoom:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(3, 6, 12, 205))
+                p.drawRoundedRect(QRectF(w - 41, 9, 32, 31), 7, 7)
+                p.drawPixmap(
+                    w - 34, 16, glyph("restore" if self.card.owner.zoom else "expand", "#ffffff", 18)
+                )
+        elif self.note:
+            icon_size = 30
+            offset = h // 2 - (32 if self.action.isVisible() else 9)
+            if h >= 135:
+                p.drawPixmap((w - icon_size) // 2, offset - 20, glyph(self.symbol, t.muted, icon_size))
+                offset += 12
+            p.setFont(font(13, True))
+            p.setPen(QColor(t.muted))
+            text = p.fontMetrics().elidedText(self.note, Qt.TextElideMode.ElideRight, w - 22)
+            p.drawText(QRect(8, offset, w - 16, 20), Qt.AlignmentFlag.AlignCenter, text)
+        p.end()
+
+    def enterEvent(self, e):
+        self.hover = True
+        self.update()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.hover = False
+        self.update()
+        super().leaveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.card.toggle()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return):
+            self.card.toggle()
+        else:
+            super().keyPressEvent(e)
+
+
+class Card(QFrame):
+    def __init__(self, owner, state, index):
+        super().__init__()
+        self.owner = owner
+        self.state = state
+        self.mirror = Mirror()
+        self.mirror_error = "Waiting for slicer"
+        self.setObjectName("card")
+        body = col(self, gap=7, margin=(12, 7, 12, 10))
+        line = row(gap=9)
+        self.number = label(f"{index + 1:02}", 13, True, "accent", mono=True)
+        line.addWidget(self.number)
+        self.name = CutLabel(16, True)
+        self.name.setText(state.d.name)
+        self.name.setAccessibleName(state.d.name)
+        line.addWidget(self.name, 1)
+        self.pill = label("", 12, True)
+        line.addWidget(self.pill)
+        self.options = button("", self.menu, "icon", "dots", "Printer options")
+        if owner.demo:
+            self.options = button(
+                "",
+                self.toggle,
+                "icon",
+                "restore" if owner.zoom else "expand",
+                "Back to wall" if owner.zoom else "Enlarge camera",
+                16,
+            )
+        line.addWidget(self.options)
+        body.addLayout(line)
+        self.view = View(self)
+        body.addWidget(self.view, 1)
+        self.footer = QWidget()
+        foot = col(self.footer, gap=4)
+        self.jobtext = CutLabel(14, True)
+        primary = row(gap=8)
+        primary.addWidget(self.jobtext, 1)
+        self.pct = label("", 14, True, "accent", mono=True)
+        primary.addWidget(self.pct)
+        foot.addLayout(primary)
+        self.metrics = CutLabel(12, False, "muted")
+        foot.addWidget(self.metrics)
+        self.bar = QProgressBar()
+        self.bar.setFixedHeight(4)
+        self.bar.setTextVisible(False)
+        self.bar.setRange(0, 1000)
+        foot.addWidget(self.bar)
+        body.addWidget(self.footer)
+        if state.d.adapter == "mirror":
+            self.footer.setMinimumHeight(78 if owner.zoom else 56)
+        self.details_width = 0
+        self.refresh(time.monotonic())
+
+    def toggle(self):
+        self.owner.toggle(self.state.d.uid)
+
+    def menu(self):
+        m = QMenu(self)
+        t = self.owner.theme
+        uid = self.state.d.uid
+        actions = [
+            (
+                "restore" if self.owner.zoom else "expand",
+                "Return to wall" if self.owner.zoom else "Enlarge",
+                self.toggle,
+            ),
+            ("settings", "Settings", lambda: self.owner.edit(uid)),
+            ("retry", "Reconnect", lambda: self.owner.reconnect(uid)),
+        ]
+        if self.state.d.model in self.owner.model_names and not self.state.d.profile.brand:
+            actions.append(("print", "Choose model", lambda: self.owner.pick(uid)))
+        if self.state.d.hint and self.state.d.adapter != "identify":
+            actions.append(
+                ("search", "Model details", lambda: self.owner.find_model(self.state.d.hint, self.state.d))
+            )
+        actions.append(("trash", "Remove", lambda: self.owner.remove(uid)))
+        for icon, text, fn in actions:
+            m.addAction(QIcon(glyph(icon, t.text, 17)), text, fn)
+        m.exec(self.options.mapToGlobal(QPoint(0, self.options.height())))
+        m.deleteLater()
+
+    def sync_mirror(self, handle, video=None):
+        if self.state.d.adapter != "mirror":
+            return
+        owner = self.owner
+        if not (owner.isVisible() and self.isVisible()) or owner.isMinimized() or owner.has_modal():
+            self.mirror.close()
+            return
+        scale = owner.devicePixelRatioF()
+        regions = []
+        for target in (self.view, self.footer):
+            pos = target.mapTo(owner, QPoint(0, 0))
+            regions.append(
+                tuple(round(i * scale) for i in [pos.x(), pos.y(), target.width(), target.height()])
+            )
+        d = self.state.d
+        x, y, a, b = regions[1]
+        # Use the space beside the readout for its source and a reminder that
+        # this is a live window crop, without freshness or job detection.
+        desired = 4 if d.profile.vendor == "Anycubic" else 7
+        width = min(a, round(desired * b))
+        gap = a - width
+        if gap < round(152 * scale):
+            gap = 0
+        regions[1] = (x + gap, y, a - gap, b)
+        self.details_width = round(gap / scale)
+        self.mirror_error = self.mirror.update(
+            handle, int(owner.winId()), d.profile.vendor, regions, video, (d.view_area, d.status_area)
+        )
+        self.footer.layout().setContentsMargins(
+            0,
+            0,
+            self.footer.width() - self.details_width + 6
+            if self.details_width and not self.mirror_error
+            else 0,
+            0,
+        )
+        self.view.mirroring = not self.mirror_error
+        self.view.update()
+
+    def refresh(self, now):
+        state = self.state
+        d = state.d
+        t = self.owner.theme
+        job = state.recent_job(now)
+        badge = state.health(now)
+        mirror = d.adapter == "mirror"
+        if self.owner.demo:
+            badge = "Demo"
+        elif badge == "Current":
+            badge = "Live"
+        note = "Waiting for video"
+        symbol = "cam"
+        action = ""
+        headline = d.model
+        metrics = d.link.label
+        label_text = "Connecting"
+        color = t.muted
+        if mirror:
+            note = self.mirror_error
+            symbol = "screen"
+            label_text = "Slicer view" if not note else "Slicer needed"
+            headline = "" if not note else d.model
+            metrics = "" if not note else "Choose an open window in settings"
+            if not note and self.details_width:
+                headline = "Anycubic Slicer Next" if d.profile.vendor == "Anycubic" else "Bambu Studio"
+                metrics = (
+                    "Workbench  ·  View only"
+                    if d.profile.vendor == "Anycubic"
+                    else "If paused, play in Studio"
+                )
+            action = "Set up" if note else ""
+        elif d.adapter == "identify":
+            result = self.owner.assistant.results.get(d.hint)
+            fact = result.facts if result else None
+            note = fact.name if fact else "Check this printer model"
+            action = "Review"
+            label_text = "New printer"
+            symbol = "search"
+            headline = fact.description if fact and fact.description else d.hint
+            metrics = (
+                "Finding a profile…"
+                if d.hint in self.owner.assistant.pending
+                else "Waiting for a connection choice"
+            )
+        elif state.locked:
+            note = state.locked
+            label_text = "Setup needed"
+            color = t.warn
+            action = "Connect"
+            symbol = "lock"
+            headline = d.ip or d.model
+            metrics = "Verify the printer address before connecting"
+            if WINDOWS and d.profile.brand == "Bambu Lab":
+                metrics = "Use a LAN access code or an open Bambu Studio window"
+        elif job:
+            label_text = job.state
+            color = (
+                t.good
+                if label_text in {"Printing", "Complete"}
+                else t.warn
+                if label_text in {"Paused", "Pausing", "Stopped"}
+                else t.bad
+                if label_text == "Error"
+                else t.muted
+            )
+            headline = job.name or ("Ready for the next print" if label_text == "Idle" else d.model)
+            data = []
+            if job.layer is not None:
+                data.append("Layer " + str(job.layer) + (f" / {job.layers}" if job.layers else ""))
+            if job.duration:
+                data.append(("~" if job.estimated else "") + job.duration + " left")
+            if job.nozzle is not None:
+                prefix = "Nozzle" if job.tool is None else f"Nozzle {job.tool}"
+                data.append(f"{prefix} {job.nozzle:.0f}°")
+            if job.bed is not None:
+                data.append(f"Bed {job.bed:.0f}°")
+            metrics = "   ·   ".join(data) or d.link.label
+        elif d.adapter == "camera":
+            label_text = "Camera only"
+            metrics = "No print data"
+        elif state.status_error or now - state.started > 16:
+            label_text = "No status"
+            metrics = state.status_error or "Waiting for a fresh printer report"
+            color = t.warn
+        if d.uid in self.owner.moves:
+            metrics = "New address found. Review it in settings."
+        if not mirror and not state.locked:
+            if state.camera_error:
+                note = state.camera_error
+                symbol = "off"
+            if (
+                not state.picture
+                and (state.camera_error or now - state.started > 15)
+                and not self.owner.demo
+            ):
+                action = "Settings"
+        if badge == "Stale":
+            metrics = (
+                "Last image " + str(max(0, int(now - state.picture.received))) + "s ago   ·   " + metrics
+            )
+        if badge == "Unchanged":
+            metrics = "Image unchanged   ·   " + metrics
+        self.jobtext.setText(headline)
+        self.metrics.setText(metrics)
+        if self.pill.text() != label_text or self.pill.property("ink") != color:
+            self.pill.setText(label_text)
+            self.pill.setProperty("ink", color)
+            c = QColor(color)
+            self.pill.setStyleSheet(
+                f"QLabel {{color:{color}; background-color:rgba({c.red()},{c.green()},{c.blue()},25); border-radius:6px; padding:3px 8px;}}"
+            )
+        pct = job.pct if job and not state.locked else None
+        self.pct.setText(f"{pct:g}%" if pct is not None else "")
+        self.bar.setValue(int(10 * pct) if pct is not None else 0)
+        self.bar.setVisible(pct is not None)
+        self.view.apply(badge, note, symbol, action, state.picture)

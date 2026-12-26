@@ -1,0 +1,13 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 108
+extend-exclude = ["build", "dist"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "C4", "RUF", "SIM", "S", "PIE"]
+ignore = ["S110", "SIM117"]
+allowed-confusables = ["×", "’"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+"packaging/*" = ["S603", "S607"]

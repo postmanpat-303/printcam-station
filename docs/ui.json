@@ -1,0 +1,306 @@
+{
+  "version": "1.0.0",
+  "themes": [
+    {
+      "name": "Standard Dark",
+      "bg": "#0e1116",
+      "panel": "#191e25",
+      "well": "#10151b",
+      "line": "#303941",
+      "text": "#f1f5f8",
+      "muted": "#a9b5c3",
+      "accent": "#62e7c2",
+      "accent_ink": "#071e19",
+      "secondary": "#9ac5ff",
+      "good": "#78e9bc",
+      "warn": "#ffc275",
+      "bad": "#ff949a",
+      "light": false
+    },
+    {
+      "name": "Synthwave",
+      "bg": "#120d27",
+      "panel": "#24163e",
+      "well": "#180f31",
+      "line": "#503567",
+      "text": "#fff2fd",
+      "muted": "#c9aedf",
+      "accent": "#ff73cc",
+      "accent_ink": "#27072a",
+      "secondary": "#5eeaff",
+      "good": "#68f9e3",
+      "warn": "#ffd177",
+      "bad": "#ff957e",
+      "light": false
+    },
+    {
+      "name": "Star Wars",
+      "bg": "#060b18",
+      "panel": "#111a2b",
+      "well": "#090f1d",
+      "line": "#33425a",
+      "text": "#f6f7fe",
+      "muted": "#b2bfd7",
+      "accent": "#ffdb57",
+      "accent_ink": "#211c06",
+      "secondary": "#8fd4ff",
+      "good": "#81edce",
+      "warn": "#ffb175",
+      "bad": "#ff8885",
+      "light": false
+    },
+    {
+      "name": "The Matrix",
+      "bg": "#020904",
+      "panel": "#08170d",
+      "well": "#051209",
+      "line": "#214a30",
+      "text": "#e1ffea",
+      "muted": "#97c6a4",
+      "accent": "#53ff8e",
+      "accent_ink": "#011b09",
+      "secondary": "#b4ff52",
+      "good": "#72ff8d",
+      "warn": "#f0de70",
+      "bad": "#ff998c",
+      "light": false
+    },
+    {
+      "name": "Deep Sea",
+      "bg": "#04141f",
+      "panel": "#0b2637",
+      "well": "#061b2b",
+      "line": "#25485c",
+      "text": "#e3faff",
+      "muted": "#a3c8da",
+      "accent": "#52dbff",
+      "accent_ink": "#032534",
+      "secondary": "#6bffca",
+      "good": "#68ecc5",
+      "warn": "#ffca78",
+      "bad": "#ff9c99",
+      "light": false
+    },
+    {
+      "name": "Solar Flare",
+      "bg": "#18100f",
+      "panel": "#291d1a",
+      "well": "#1f1312",
+      "line": "#533831",
+      "text": "#fff3ec",
+      "muted": "#d4b8aa",
+      "accent": "#ff985f",
+      "accent_ink": "#381408",
+      "secondary": "#ffcf6a",
+      "good": "#7fe1b4",
+      "warn": "#ffd37f",
+      "bad": "#ff8c9b",
+      "light": false
+    },
+    {
+      "name": "Arctic Lab",
+      "bg": "#edf2f7",
+      "panel": "#ffffff",
+      "well": "#e5edf6",
+      "line": "#c0cddd",
+      "text": "#13283c",
+      "muted": "#425970",
+      "accent": "#0058b0",
+      "accent_ink": "#ffffff",
+      "secondary": "#7042ae",
+      "good": "#006342",
+      "warn": "#855000",
+      "bad": "#ad242b",
+      "light": true
+    },
+    {
+      "name": "High Contrast",
+      "bg": "#000000",
+      "panel": "#080808",
+      "well": "#000000",
+      "line": "#b9b9b9",
+      "text": "#ffffff",
+      "muted": "#ececec",
+      "accent": "#ffff00",
+      "accent_ink": "#000000",
+      "secondary": "#00ffff",
+      "good": "#92ff9e",
+      "warn": "#ffca66",
+      "bad": "#ff8686",
+      "light": false
+    }
+  ],
+  "adapters": {
+    "identify": {
+      "label": "Identify printer",
+      "port": 0,
+      "guidance": "Review the model before choosing a service.",
+      "key": "",
+      "required": false,
+      "discover": "",
+      "sample": ""
+    },
+    "snap": {
+      "label": "Snapmaker LAN",
+      "port": 80,
+      "guidance": "The U1 supplies camera snapshots and progress over your local network. No slicer needed.",
+      "key": "API key",
+      "required": false,
+      "discover": "Bonjour",
+      "sample": ""
+    },
+    "bambu-jpeg": {
+      "label": "Bambu LAN",
+      "port": 8883,
+      "guidance": "Check the address and enter the LAN access code from the printer. The camera sends stills at a low frame rate.",
+      "key": "LAN access code",
+      "required": true,
+      "discover": "Bambu LAN",
+      "sample": ""
+    },
+    "bambu-rtsp": {
+      "label": "Bambu LAN",
+      "port": 8883,
+      "guidance": "Check the address and enter the LAN access code from the printer. Live view must be available on the printer.",
+      "key": "LAN access code",
+      "required": true,
+      "discover": "Bambu LAN",
+      "sample": ""
+    },
+    "bambu-status": {
+      "label": "Bambu status",
+      "port": 8883,
+      "guidance": "Check the address and enter the LAN access code from the printer. Status support is experimental. Supply a separate camera URL for video.",
+      "key": "LAN access code",
+      "required": true,
+      "discover": "Bambu LAN",
+      "sample": ""
+    },
+    "moon": {
+      "label": "Klipper / Moonraker",
+      "port": 7125,
+      "guidance": "Enter the IP of any Klipper printer or its print server. Moonraker uses port 7125 by default. A configured webcam can appear automatically.",
+      "key": "API key",
+      "required": false,
+      "discover": "Bonjour",
+      "sample": ""
+    },
+    "qidi": {
+      "label": "QIDI / Moonraker",
+      "port": 10088,
+      "guidance": "Use the local Fluidd address. Check the port if you use a custom setup.",
+      "key": "API key",
+      "required": false,
+      "discover": "",
+      "sample": ":8080/?action=snapshot"
+    },
+    "octo": {
+      "label": "OctoPrint",
+      "port": 80,
+      "guidance": "Use the OctoPrint server address and a read-only app key. This also works with a Marlin printer connected to OctoPrint.",
+      "key": "API key",
+      "required": false,
+      "discover": "Bonjour",
+      "sample": "/webcam/?action=snapshot"
+    },
+    "prusa": {
+      "label": "PrusaLink",
+      "port": 80,
+      "guidance": "Use the local PrusaLink API key for job details. Add a separate JPEG or MJPEG camera for video.",
+      "key": "API key",
+      "required": true,
+      "discover": "",
+      "sample": ""
+    },
+    "creality": {
+      "label": "Creality LAN",
+      "port": 9999,
+      "guidance": "Status uses a local WebSocket. A fitted camera needs a working MJPEG stream.",
+      "key": "",
+      "required": false,
+      "discover": "",
+      "sample": ":8080/?action=stream"
+    },
+    "creality2": {
+      "label": "Creality LAN",
+      "port": 9999,
+      "guidance": "Status uses a local WebSocket. Newer firmware may restrict video. Add an external camera if needed.",
+      "key": "",
+      "required": false,
+      "discover": "",
+      "sample": ":8000/?action=stream"
+    },
+    "sdcp": {
+      "label": "SDCP 3",
+      "port": 3030,
+      "guidance": "Use the printer's local WebSocket. Video requires an available MJPEG stream. Camera settings stay unchanged.",
+      "key": "",
+      "required": false,
+      "discover": "SDCP",
+      "sample": ":3031/video"
+    },
+    "flash": {
+      "label": "Flashforge LAN",
+      "port": 8898,
+      "guidance": "The stock LAN interface uses a serial number and check code for status. A camera can work separately.",
+      "key": "Check code",
+      "required": false,
+      "discover": "",
+      "sample": ":8080/?action=stream"
+    },
+    "ulti": {
+      "label": "UltiMaker LAN",
+      "port": 80,
+      "guidance": "Use the printer's local API. Some firmware limits camera access.",
+      "key": "",
+      "required": false,
+      "discover": "",
+      "sample": ":8080/?action=stream"
+    },
+    "kobra": {
+      "label": "Anycubic LAN",
+      "port": 0,
+      "guidance": "Use this option only if LAN Mode is already on. Enabling it disconnects Anycubic Cloud and remote mobile control.",
+      "key": "",
+      "required": false,
+      "discover": "SSDP",
+      "sample": ""
+    },
+    "camera": {
+      "label": "Camera only",
+      "port": 0,
+      "guidance": "Use an unauthenticated JPEG or MJPEG stream on your private network. This view has no print telemetry.",
+      "key": "",
+      "required": false,
+      "discover": "",
+      "sample": ""
+    },
+    "mirror": {
+      "label": "Slicer window",
+      "port": 0,
+      "guidance": "Choose a visible Device tab and keep it open. Use a wide window. Mirroring cannot detect a frozen video.",
+      "key": "",
+      "required": false,
+      "discover": "",
+      "sample": ""
+    },
+    "marlin": {
+      "label": "Marlin reports",
+      "port": 0,
+      "guidance": "Use an existing read-only TCP report stream. Enter IP:port. This reads temperature and SD progress messages without sending commands. Add a camera URL for video.",
+      "key": "",
+      "required": false,
+      "discover": "",
+      "sample": ""
+    }
+  },
+  "generic": {
+    "Klipper / Moonraker": "moon",
+    "OctoPrint": "octo",
+    "Marlin report stream": "marlin",
+    "PrusaLink": "prusa",
+    "JPEG / MJPEG camera": "camera",
+    "SDCP 3 printer": "sdcp",
+    "Creality LAN printer": "creality"
+  }
+}

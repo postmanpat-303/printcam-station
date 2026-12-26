@@ -1,0 +1,27 @@
+name: Report an app or installation problem
+description: Help us reproduce a crash, packaging issue or confusing behaviour.
+title: "[Problem] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not share passwords, login codes, complete logs, serial numbers or private network details. If this is a security concern, read SECURITY.md first.
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system, download format and PrintCam version
+      placeholder: Ubuntu 24.04, x64 AppImage, 1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      description: What did you expect to see, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Relevant details
+      description: For a display issue, include your screen size and scale if known. For an error, paste just the message after removing any private information.

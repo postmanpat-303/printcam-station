@@ -1,0 +1,59 @@
+name: Report a printer test
+description: Tell us what worked or where setup stopped on a specific printer.
+title: "[Printer] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing your printer. Reports of successful connections are just as helpful as bug reports.
+        This form is public. Leave out addresses, serial numbers, pairing codes, passwords, keys, private job names and camera URLs. Please do not attach raw settings or logs.
+  - type: input
+    id: printer
+    attributes:
+      label: Printer and firmware
+      placeholder: Manufacturer, model and firmware version if known
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Operating system and PrintCam version
+      description: Open About for the PrintCam Station version.
+      placeholder: Windows 11, PrintCam Station 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: mode
+    attributes:
+      label: Connection method
+      placeholder: For example, Snapmaker LAN, PrusaLink or an external MJPEG camera
+  - type: dropdown
+    id: setup
+    attributes:
+      label: How did the printer appear?
+      options:
+        - Automatically with a picture
+        - Automatically with a Connect prompt
+        - I added it by hand
+        - I could not get it to appear
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: What could you see?
+      options:
+        - A current picture and print progress
+        - A current picture only
+        - Print progress only
+        - A slicer window on Windows
+        - Neither
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What went well, or what should change?
+      description: Please include the step where you got stuck, or any extra step needed for success.
+    validations:
+      required: true

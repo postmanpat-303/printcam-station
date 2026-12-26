@@ -1,0 +1,50 @@
+{
+  "Snapmaker U1": {
+    "date": "2026-12-26",
+    "version": "1.0.0",
+    "firmware": "2.2.0 series",
+    "platform": "Windows",
+    "mode": "Snapmaker LAN",
+    "discovery": "Verified",
+    "camera": "Verified",
+    "progress": "Verified",
+    "mirror": "—",
+    "summary": "Two printers found automatically. Both showed snapshots, jobs, layers and the active nozzle. The second feed recovered after a simulated connection loss."
+  },
+  "Bambu Lab P2S": {
+    "date": "2026-12-26",
+    "version": "1.0.0",
+    "firmware": "Unknown",
+    "platform": "Windows",
+    "mode": "Bambu Studio",
+    "discovery": "Verified",
+    "camera": "Unverified",
+    "progress": "Unverified",
+    "mirror": "Verified",
+    "summary": "Discovery and the Windows slicer view worked, including the detached camera and job panel. Studio can pause idle video. Direct access needs a printer code."
+  },
+  "Bambu Lab A1 mini": {
+    "date": "2026-12-26",
+    "version": "1.0.0",
+    "firmware": "Unknown",
+    "platform": "Windows",
+    "mode": "Bambu LAN",
+    "discovery": "Verified",
+    "camera": "Unverified",
+    "progress": "Unverified",
+    "mirror": "Unverified",
+    "summary": "The printer appeared with a Connect prompt. The test stopped before pairing. A LAN access code is required for a direct connection."
+  },
+  "Anycubic Kobra X": {
+    "date": "2026-12-26",
+    "version": "1.0.0",
+    "firmware": "2.0.3.0",
+    "platform": "Windows",
+    "mode": "Cloud Printer",
+    "discovery": "No LAN announcement",
+    "camera": "Unverified",
+    "progress": "Unverified",
+    "mirror": "Verified",
+    "summary": "The factory cloud setup worked in Slicer Next on Windows. The camera and temperatures appeared together. Direct LAN mode was left off."
+  }
+}
