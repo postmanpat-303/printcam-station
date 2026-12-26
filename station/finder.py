@@ -95,7 +95,7 @@ class Finder(Dialog):
         self.alternatives = label("Similar model names", 13, True, "muted")
         self.list = QListWidget()
         self.list.setAccessibleName("Similar printer profiles")
-        self.list.setMaximumHeight(145)
+        self.list.setMaximumHeight(140)
         self.list.itemClicked.connect(self.pick)
         self.list.itemActivated.connect(self.pick)
         self.alternatives.hide()

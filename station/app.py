@@ -85,6 +85,7 @@ class Main(QMainWindow):
         self.next_page = 0
         self.available = 0
         self.inspector = None
+        self.mini = None
         self.setAcceptDrops(True)
         self.build()
         self.apply_theme(self.theme)
@@ -98,6 +99,7 @@ class Main(QMainWindow):
         self.shortcut("Ctrl+I", self.ip_connect)
         self.shortcut("Ctrl+O", self.open_code)
         self.shortcut("Ctrl+L", self.show_activity)
+        self.shortcut("Ctrl+Shift+M", self.mini_wall)
         self.shortcut("Ctrl+S", self.capture_current)
         self.shortcut("Ctrl+Shift+S", self.wall_photo)
         self.shortcut("Ctrl+Shift+A", self.arrange)
@@ -272,6 +274,8 @@ class Main(QMainWindow):
         app.setStyleSheet(t.sheet())
         self.setWindowIcon(QIcon(icon_mark(t, 128)))
         recolor(self, t)
+        if self.mini:
+            self.mini.recolor()
         if self.desktop.tray:
             self.desktop.sync()
         self.alert_key = None
@@ -297,13 +301,32 @@ class Main(QMainWindow):
             a.setCheckable(True)
             a.setChecked(self.auto_page)
             a.triggered.connect(self.cycle)
+        m.addSeparator()
+        m.addAction(
+            QIcon(glyph("panel", self.theme.text, 17)), "Open mini wall    Ctrl+Shift+M", self.mini_wall
+        )
         if not self.demo and not self.offline:
-            m.addSeparator()
             if len(self.current) > 1:
                 m.addAction(QIcon(glyph("grid", self.theme.text, 17)), "Arrange cameras…", self.arrange)
             m.addAction(QIcon(glyph("cam", self.theme.text, 17)), "Save wall photo…", self.wall_photo)
         m.exec(self.options.mapToGlobal(QPoint(0, 0)))
         m.deleteLater()
+
+    def mini_wall(self, uid=""):
+        from .mini import MiniWall
+
+        if not self.current:
+            return
+        selected = uid or self.zoom or ""
+        if not self.mini:
+            self.mini = MiniWall(self)
+            self.mini.resize(*((370, 303) if selected or len(self.current) == 1 else (535, 425)))
+        self.mini.select(selected, self.page * self.capacity)
+        if self.mini.isMinimized():
+            self.mini.showNormal()
+        self.mini.show()
+        self.mini.raise_()
+        self.mini.activateWindow()
 
     def arrange(self, uid=""):
         if self.offline or self.demo or len(self.current) < 2:
@@ -468,6 +491,8 @@ class Main(QMainWindow):
         self.layout_wall(force=True)
 
     def toggle_demo(self):
+        if self.mini:
+            self.mini.close()
         if self.offline and self.demo:
             self.close()
             return
@@ -974,6 +999,8 @@ class Main(QMainWindow):
             self.last_mirror = now
         for tile in self.tiles:
             tile.refresh(now)
+        if self.mini:
+            self.mini.refresh(now)
         if now - self.last < 0.5:
             return
         self.last = now
@@ -1023,6 +1050,8 @@ class Main(QMainWindow):
             return
         self.desktop.close()
         self.assistant.consent(False)
+        if self.mini:
+            self.mini.close()
         if self.inspector:
             self.inspector.close()
         self.timer.stop()

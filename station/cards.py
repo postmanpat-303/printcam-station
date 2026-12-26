@@ -293,6 +293,7 @@ class Card(QFrame):
                 self.toggle,
             ),
             ("activity", "Printer details", self.details),
+            ("panel", "Open in mini wall", lambda: self.owner.mini_wall(uid)),
             ("settings", "Settings", lambda: self.owner.edit(uid)),
             ("retry", "Reconnect", lambda: self.owner.reconnect(uid)),
         ]

@@ -110,6 +110,7 @@ GROUPS = (
             ("Esc", "Go back, leave full screen or exit the demo"),
             ("F11", "Toggle full screen"),
             ("D", "Show details for a focused camera"),
+            ("Ctrl+Shift+M", "Open the mini wall or close it while focused"),
             ("Ctrl+Shift+A", "Arrange cameras"),
         ),
     ),
