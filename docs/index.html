@@ -18,13 +18,13 @@
   <a class="skip" href="#overview">Skip to content</a>
   <header class="shell">
     <a class="wordmark" href="#overview"><img src="mark.svg" width="38" height="38" alt="">PrintCam Station</a>
-    <nav aria-label="Main"><a href="#setup">Setup</a><a href="#printers">Printers</a><a href="#downloads">Downloads</a></nav>
+    <nav aria-label="Main"><a href="#setup">Setup</a><a href="#tour">Tour</a><a href="#printers">Printers</a><a href="#downloads">Downloads</a></nav>
     <a class="git" href="https://github.com/postmanpat-303/printcam-station">GitHub <span aria-hidden="true">↗</span></a>
   </header>
   <main id="overview">
     <section class="shell hero" aria-labelledby="main-heading">
       <div class="intro">
-        <p class="eyebrow"><i></i> Free &amp; open source</p>
+        <p class="eyebrow"><i></i> Free &amp; open source <span aria-hidden="true">/</span> <a id="version" href="https://github.com/postmanpat-303/printcam-station/releases/latest">Release</a></p>
         <h1 id="main-heading">Every print.<br><em>One screen.</em></h1>
         <p class="lead">Watch your 3D printer cameras side by side. Check progress, layers and temperatures across brands from a single desktop app.</p>
         <div class="actions">
@@ -40,7 +40,7 @@
     </section>
     <aside class="shell strip" aria-label="App highlights">
       <div><strong>4, 6 or 9</strong><span>tiles per page</span></div>
-      <div><strong>75</strong><span>built-in model profiles</span></div>
+      <div><strong id="profile-count">77</strong><span>built-in model profiles</span></div>
       <div><strong>8</strong><span>colour themes</span></div>
       <div><strong>MIT</strong><span>free to use and change</span></div>
     </aside>
@@ -51,7 +51,7 @@
         <article>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M1.5 12h21"/><circle cx="12" cy="12" r="4"/></svg>
           <h3>Find your printer</h3>
-          <p>Compatible services can appear automatically. Enter a local address for an unlisted machine. Klipper / Moonraker is first in the IP setup.</p>
+          <p>Compatible services can appear automatically. For an unlisted printer, enter a private IP or a .local name. Klipper / Moonraker comes first.</p>
           <kbd>Ctrl</kbd> + <kbd>I</kbd>
         </article>
         <article>
@@ -63,20 +63,51 @@
         <article>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
           <h3>Inspect a layer</h3>
-          <p>Drop in a local G-code file to see straight extrusion paths. Step through its layers or follow a matching printer report. No commands are sent.</p>
+          <p>Try text or gzip G-code, Prusa BGCODE or sliced 3MF projects. A compatible print server can also supply the current job on request.</p>
           <kbd>Ctrl</kbd> + <kbd>O</kbd>
         </article>
       </div>
       <a class="textlink" href="https://github.com/postmanpat-303/printcam-station/blob/main/COMPATIBILITY.md">Read the setup guide <span>↗</span></a>
     </section>
+    <section id="tour" class="shell block" aria-labelledby="tour-heading">
+      <p class="eyebrow">02 &nbsp; / &nbsp; Inside the app</p>
+      <div class="split"><h2 id="tour-heading">From the whole wall<br>to a single layer.</h2><p>Explore the desktop controls with four simulated prints. Select a view below, then enlarge the screenshot for a closer look.</p></div>
+      <div class="tour-layout">
+        <div class="tour-controls" role="group" aria-label="Desktop previews">
+          <button type="button" class="tour-item" id="tool-0" aria-pressed="true" aria-controls="feature-preview">
+            <strong>Mini wall</strong><span>Keep up to four feeds above your slicer. Pick one to enlarge it.</span>
+          </button>
+          <button type="button" class="tour-item" id="tool-1" aria-pressed="false" aria-controls="feature-preview">
+            <strong>Printer details</strong><span>Compare nozzle and bed readings over time. Check when the last picture arrived.</span>
+          </button>
+          <button type="button" class="tour-item" id="tool-2" aria-pressed="false" aria-controls="feature-preview">
+            <strong>Layer viewer</strong><span>Play through a sliced plate, isolate one tool or follow a matching job.</span>
+          </button>
+          <button type="button" class="tour-item" id="tool-3" aria-pressed="false" aria-controls="feature-preview">
+            <strong>Activity</strong><span>See which printer needs attention. Choose desktop alerts and quiet hours.</span>
+          </button>
+        </div>
+        <figure id="feature-preview">
+          <button type="button" id="inspect-example" aria-label="Enlarge the mini wall example">
+            <img id="feature-image" loading="lazy" decoding="async" src="mini-wall.jpg" alt="Four simulated prints in a compact window">
+            <span class="magnify" aria-hidden="true">⤢</span>
+          </button>
+          <figcaption aria-live="polite"><strong id="feature-name">Mini wall</strong><span id="feature-hint">Layout → Open mini wall</span></figcaption>
+        </figure>
+      </div>
+      <div class="tour-end">
+        <p><b>Save a print.</b> Capture a single camera or a wall photo. Record an MP4 time-lapse at intervals or by reported layer. You choose the folder. Recording needs a direct camera and starts only when you ask.</p>
+        <a class="textlink" href="https://github.com/postmanpat-303/printcam-station/blob/main/GUIDE.md">See the illustrated guide <span>↗</span></a>
+      </div>
+    </section>
     <section id="printers" class="shell block">
-      <p class="eyebrow">02 &nbsp; / &nbsp; Compatibility</p>
+      <p class="eyebrow">03 &nbsp; / &nbsp; Compatibility</p>
       <div class="split"><h2>Find your printer.</h2><p>Each feature has its own test result. Open a row for dimensions, setup guidance and the source. A listed profile alone doesn’t guarantee a camera connection.</p></div>
       <div class="filters">
-        <input id="query" type="search" aria-label="Search by printer, brand or connection" placeholder="Search a brand, model or connection…" autocomplete="off">
+        <input id="query" type="search" spellcheck="false" aria-label="Search by printer, brand or connection" placeholder="Search a brand, model or connection…" autocomplete="off">
         <select id="filter" aria-label="Filter by hardware test">
           <option value="all">All profiles</option><option value="tested">With a hardware report</option>
-          <option value="camera">Direct camera verified</option><option value="mirror">Slicer view verified</option>
+          <option value="camera">Direct camera verified</option><option value="progress">Print data verified</option><option value="discovery">Discovery verified</option><option value="mirror">Slicer view verified</option>
           <option value="unreported">Needs testing</option>
         </select>
       </div>
@@ -88,15 +119,29 @@
       <div class="next"><button class="outline" type="button" id="more" hidden>Show more printers</button>
         <a class="textlink" href="https://github.com/postmanpat-303/printcam-station/issues/new/choose">Report a printer <span>↗</span></a>
       </div>
-      <details class="unlisted"><summary>My model isn’t listed. Can I still use it?</summary>
-        <p>Yes, if you have a compatible service. Try <b>Add printer → Connect by IP</b> for Moonraker, OctoPrint, a Marlin report stream, PrusaLink, SDCP 3, Creality LAN or an independent JPEG or MJPEG camera. A Marlin report stream needs an existing bridge.</p>
+      <details class="unlisted" id="other-printer"><summary>My model isn’t listed. Can I still use it?</summary>
+        <p>Yes, if you have a compatible service. Try <b>Add printer → Connect by IP</b> for Moonraker, OctoPrint, PrusaLink, Duet, a Marlin report stream, SDCP 3, Creality LAN or an independent JPEG, MJPEG or H.264 RTSP camera. A Marlin report stream needs an existing bridge.</p>
         <p>In <b>Find a profile</b>, names are matched on your computer. With permission, PrintCam also checks public profiles on GitHub. It can download dimensions, nozzle options and G-code information. A similar name is always a suggestion. The app cannot install a printer driver from a profile.</p>
       </details>
     </section>
     <section id="downloads" class="shell block">
-      <p class="eyebrow">03 &nbsp; / &nbsp; Downloads</p>
-      <div class="split"><h2>Choose your system.</h2><p>All downloads include the same eight themes and offline demo. Slicer window views are available on Windows. Local printer support depends on firmware.</p></div>
+      <p class="eyebrow">04 &nbsp; / &nbsp; Downloads</p>
+      <div class="split"><h2>Choose your system.</h2><p><b id="release-label">PrintCam Station</b> includes eight themes and an offline demo. Slicer window views are available on Windows. Local printer support depends on firmware.</p></div>
       <div id="packages" class="packages"><a href="https://github.com/postmanpat-303/printcam-station/releases/latest">Get the latest release on GitHub</a></div>
+      <details class="unlisted" id="verify" hidden>
+        <summary>Check a download on this device</summary>
+        <div class="verify-row">
+          <div>
+            <p id="file-help">Choose the original installer or archive. Your browser compares its SHA-256 checksum with the release list. The file stays on this device.</p>
+            <p>A match confirms the file contents. Publisher signing is separate.</p>
+          </div>
+          <div>
+            <label for="verify-file">Downloaded file</label>
+            <input id="verify-file" type="file" aria-describedby="file-help">
+          </div>
+        </div>
+        <p id="verify-result" role="status" aria-live="polite"></p>
+      </details>
       <p class="limits">Windows files are unsigned. The Mac app is ad-hoc signed without Apple notarisation. Your system may restrict launch. Linux packages are built on Ubuntu 24.04.</p>
       <div class="next">
         <a class="textlink" id="sums" href="https://github.com/postmanpat-303/printcam-station/releases/latest">SHA-256 checksums <span>↗</span></a>
@@ -118,6 +163,6 @@
     <p>PrintCam Station by <a href="https://github.com/postmanpat-303">postmanpat-303</a> · MIT licence · Developed with AI assistance</p>
     <p><a href="https://github.com/postmanpat-303/printcam-station/blob/main/SECURITY.md">Privacy &amp; security</a> · <a href="Lucide.txt">Lucide &amp; Feather icons</a> · <a href="https://github.com/postmanpat-303/printcam-station/blob/main/NOTICES.md">All credits</a></p>
   </footer>
-  <dialog id="lightbox" aria-label="Enlarged dashboard preview"><button id="close" type="button" aria-label="Close preview">×</button><img id="large" src="preview-0.jpg" alt="Larger simulated dashboard preview"></dialog>
+  <dialog id="lightbox" aria-label="Enlarged desktop preview"><button id="close" type="button" aria-label="Close preview">×</button><img id="large" src="preview-0.jpg" alt="Larger simulated dashboard preview"></dialog>
 </body>
 </html>

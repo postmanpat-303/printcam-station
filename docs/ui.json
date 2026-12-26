@@ -1,5 +1,6 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "modelCount": 77,
   "themes": [
     {
       "name": "Standard Dark",
@@ -206,10 +207,10 @@
     "prusa": {
       "label": "PrusaLink",
       "port": 80,
-      "guidance": "Use the local PrusaLink API key for job details. Add a separate JPEG or MJPEG camera for video.",
+      "guidance": "Use your printer’s PrusaLink login or its existing API key. Add a separate local camera for video.",
       "key": "API key",
       "required": true,
-      "discover": "",
+      "discover": "Bonjour",
       "sample": ""
     },
     "creality": {
@@ -218,7 +219,7 @@
       "guidance": "Status uses a local WebSocket. A fitted camera needs a working MJPEG stream.",
       "key": "",
       "required": false,
-      "discover": "",
+      "discover": "DNS-SD",
       "sample": ":8080/?action=stream"
     },
     "creality2": {
@@ -227,7 +228,7 @@
       "guidance": "Status uses a local WebSocket. Newer firmware may restrict video. Add an external camera if needed.",
       "key": "",
       "required": false,
-      "discover": "",
+      "discover": "DNS-SD",
       "sample": ":8000/?action=stream"
     },
     "sdcp": {
@@ -245,7 +246,7 @@
       "guidance": "The stock LAN interface uses a serial number and check code for status. A camera can work separately.",
       "key": "Check code",
       "required": false,
-      "discover": "",
+      "discover": "Flashforge LAN",
       "sample": ":8080/?action=stream"
     },
     "ulti": {
@@ -254,7 +255,7 @@
       "guidance": "Use the printer's local API. Some firmware limits camera access.",
       "key": "",
       "required": false,
-      "discover": "",
+      "discover": "Bonjour",
       "sample": ":8080/?action=stream"
     },
     "kobra": {
@@ -269,7 +270,7 @@
     "camera": {
       "label": "Camera only",
       "port": 0,
-      "guidance": "Use an unauthenticated JPEG or MJPEG stream on your private network. This view has no print telemetry.",
+      "guidance": "Use a local JPEG, MJPEG or RTSP feed without a login. RTSP needs H.264 over TCP. Camera-only views have no print status.",
       "key": "",
       "required": false,
       "discover": "",
@@ -292,6 +293,15 @@
       "required": false,
       "discover": "",
       "sample": ""
+    },
+    "rrf": {
+      "label": "Duet / RepRapFirmware",
+      "port": 80,
+      "guidance": "Enter the address of a standalone RepRapFirmware 3 controller with an open local object model. Add a separate camera URL for video. Password-protected and SBC connections are unsupported.",
+      "key": "",
+      "required": false,
+      "discover": "",
+      "sample": ""
     }
   },
   "generic": {
@@ -299,7 +309,8 @@
     "OctoPrint": "octo",
     "Marlin report stream": "marlin",
     "PrusaLink": "prusa",
-    "JPEG / MJPEG camera": "camera",
+    "Duet / RepRapFirmware": "rrf",
+    "Network camera": "camera",
     "SDCP 3 printer": "sdcp",
     "Creality LAN printer": "creality"
   }

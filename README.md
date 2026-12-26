@@ -76,6 +76,10 @@ python packaging/package.py
 
 The test suite uses small fixtures, isolated settings and local loopback services. The demo and self-test need no printers or credentials. The last two commands build native downloads on the current system. See [the workflow](.github/workflows/packages.yml) for Linux tools, Windows Inno Setup and macOS dmgbuild prerequisites. Run `python packaging/site.py` to regenerate the theme and feature previews from the offline demo.
 
+The [download page](https://postmanpat-303.github.io/printcam-station/#downloads) can compare a file with the published SHA-256 list locally in your browser. The file stays on your device. A matching checksum confirms the bytes match the listed package. It does not provide a publisher signature.
+
+To check the website offline, use `node --test tests/site.cjs` with Node.js 22 or later. No npm dependencies are required. For a release, keep the current Pages files in place until the new binaries are public. Then run `python packaging/site.py` and `python packaging/website_release.py` and repeat the website tests. The latter script checks the public release metadata, asset digests and checksum list before updating `docs/downloads.json`.
+
 ## Help improve PrintCam Station
 
 [Send a printer result, bug or idea](https://github.com/postmanpat-303/printcam-station/issues/new/choose). Please tell us which model, firmware, operating system and connection method you tried. Leave out personal details, secrets, camera URLs and private network information. Contributions are welcome, especially small tests and first-hand compatibility reports.

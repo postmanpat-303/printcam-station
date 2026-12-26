@@ -1,0 +1,69 @@
+{
+  "version": "1.1.0",
+  "files": {
+    "PrintCam-Station-1.1.0-Linux-arm64.AppImage": {
+      "bytes": 117479944,
+      "sha256": "3aa208046a73070aada5072bb0b07fd907c29525cc5866aba46b081d1a9f291f"
+    },
+    "PrintCam-Station-1.1.0-Linux-arm64.deb": {
+      "bytes": 100260176,
+      "sha256": "5183e324435f8f56d01658decde38b57a38e97ce5f7bf73178546435fa15b36c"
+    },
+    "PrintCam-Station-1.1.0-Linux-arm64.pkg.tar.zst": {
+      "bytes": 116195967,
+      "sha256": "6a10076f70484ff25e9dd46c73afb3bd8f38a646ca636b447a749e4cc5254224"
+    },
+    "PrintCam-Station-1.1.0-Linux-arm64.rpm": {
+      "bytes": 127449854,
+      "sha256": "fcb6d48f8fcbad09b90a5c615269e0bab4410654103de92e463f27d32b7484c1"
+    },
+    "PrintCam-Station-1.1.0-Linux-arm64.tar.gz": {
+      "bytes": 127403722,
+      "sha256": "369d74c348b27ff1355ae34ebf6501f45e22aefb6d233f52e2c7e90a00b1be8e"
+    },
+    "PrintCam-Station-1.1.0-Linux-x64.AppImage": {
+      "bytes": 122538488,
+      "sha256": "dc3cb493c505a3ef32396a4119e163456310d84d313ae753fa788669fc7e27ff"
+    },
+    "PrintCam-Station-1.1.0-Linux-x64.deb": {
+      "bytes": 104513318,
+      "sha256": "05f2240d907ef2171fa5a27fc9e28e99b38deeccc4e2ec750dee65f67768a001"
+    },
+    "PrintCam-Station-1.1.0-Linux-x64.pkg.tar.zst": {
+      "bytes": 119036464,
+      "sha256": "c27d192e8f5cd5bb046495204012f1a89a5862fa3ed963a4e019dec5a421fda5"
+    },
+    "PrintCam-Station-1.1.0-Linux-x64.rpm": {
+      "bytes": 132370154,
+      "sha256": "21f6305b769a1d807a4c88abcabb25ebe734730b3bd7c5044e685efdd2cd2ec0"
+    },
+    "PrintCam-Station-1.1.0-Linux-x64.tar.gz": {
+      "bytes": 132523208,
+      "sha256": "158a28c5d23cd0953023e8135ac71cf3afdd1dc24f46c86c8dcc299326dcd45a"
+    },
+    "PrintCam-Station-1.1.0-Windows-x64-Portable.zip": {
+      "bytes": 92700565,
+      "sha256": "9e3c8cd8e193edf453ef9697c9c92a52ce4f15436754902a2904c9deed784ccc"
+    },
+    "PrintCam-Station-1.1.0-Windows-x64-Setup.exe": {
+      "bytes": 84116453,
+      "sha256": "a73ed4714ebddad37e0e8779ef9b6072ecb2f174af93ed98084f85783e4c977b"
+    },
+    "PrintCam-Station-1.1.0-macOS-arm64.dmg": {
+      "bytes": 72612864,
+      "sha256": "b48fa29a4278fc5f8be84164c057a5a785ef52bdef1adb4216ac1d0a7f929d80"
+    },
+    "PrintCam-Station-1.1.0-macOS-arm64.zip": {
+      "bytes": 71384385,
+      "sha256": "7bc407a719f01798289b555ed67d4b9d79e9af67125b5173157d45bc7f3545ec"
+    },
+    "PrintCam-Station-1.1.0-macOS-x64.dmg": {
+      "bytes": 78923776,
+      "sha256": "77305df402a6f82a56b253db9016d53f32e29389703b8bbdbd8c5b520fceeaec"
+    },
+    "PrintCam-Station-1.1.0-macOS-x64.zip": {
+      "bytes": 77493909,
+      "sha256": "df9653d838f9e0b82895e774673645e2bde1cc20217d8e58a94e15b0a5ec7df2"
+    }
+  }
+}
