@@ -1,9 +1,14 @@
 name: Build desktop downloads
-run-name: Desktop packages from ${{ github.ref_name }}
+run-name: ${{ inputs.tests_only && 'Desktop tests' || 'Desktop packages' }} from ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
     inputs:
+      tests_only:
+        description: Run desktop checks only, without building or staging downloads
+        required: false
+        default: false
+        type: boolean
       stage:
         description: Stage tested downloads as a draft release
         required: true
@@ -57,7 +62,7 @@ jobs:
           echo "OPENSSL_STATIC=1" >> "$GITHUB_ENV"
           rustc --version
       - name: Windows setup compiler
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !inputs.tests_only
         shell: pwsh
         run: |
           if (-not (Test-Path -LiteralPath 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
@@ -69,20 +74,29 @@ jobs:
           python -m pip check
       - name: Exercise discovery, adapters, storage and the interface
         run: python -m unittest discover
+      - name: Check nine simulated printers and four temporary recordings
+        run: python -m tests.workshop --quick --video
+      - name: Check the downloads, printer links and illustrated guide
+        if: matrix.name == 'Linux-x64'
+        run: node --test tests/site.cjs
       - name: Build and verify the desktop app
+        if: inputs.tests_only == false
         run: python packaging/build.py
       - name: Install Finder layout tools
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && !inputs.tests_only
         run: python -m pip install dmgbuild==2.0.0
       - name: Assemble and verify native downloads
+        if: inputs.tests_only == false
         run: python packaging/package.py
       - name: Check archive inventory
+        if: inputs.tests_only == false
         shell: bash
         run: |
           python packaging/check_release.py --target "${{ matrix.name }}"
           cat build/package-test.txt >> "$GITHUB_STEP_SUMMARY"
           cat build/hashes.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Store native downloads
+        if: inputs.tests_only == false
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ${{ matrix.name }}
@@ -92,7 +106,7 @@ jobs:
           compression-level: 0
 
   stage:
-    if: inputs.stage && github.ref == 'refs/heads/main'
+    if: inputs.stage && !inputs.tests_only && github.ref == 'refs/heads/main'
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 25
