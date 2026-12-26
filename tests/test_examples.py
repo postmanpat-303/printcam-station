@@ -101,6 +101,16 @@ class DemoLayers(unittest.TestCase):
         self.assertTrue(v.follow.isHidden())
         self.assertTrue(v.plates.isHidden())
 
+    def test_demo_activity_explains_the_paused_tile_without_alerts(self):
+        events = list(self.window.simulation.events)
+        self.assertEqual(events[0].kind, "paused")
+        self.assertEqual(events[0].uid, self.window.samples[2].d.uid)
+        self.assertTrue(all(not e.notify for e in events))
+        self.assertEqual([e.kind for e in events[:3]], ["paused", "camera_back", "camera_lost"])
+        self.assertEqual(events, sorted(events, key=lambda e: e.when, reverse=True))
+        self.assertFalse(self.window.activity.events)
+        self.assertIsNone(self.window.desktop.tray)
+
     def test_selected_camera_opens_its_example(self):
         uid = self.window.samples[3].d.uid
         self.window.toggle(uid)

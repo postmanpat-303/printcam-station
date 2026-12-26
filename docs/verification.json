@@ -1,7 +1,7 @@
 {
   "Snapmaker U1": {
     "date": "2026-12-26",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "firmware": "2.2.0 series",
     "platform": "Windows",
     "mode": "Snapmaker LAN",
@@ -9,7 +9,7 @@
     "camera": "Verified",
     "progress": "Verified",
     "mirror": "—",
-    "summary": "Two printers found automatically. Both showed snapshots, jobs, layers and the active nozzle. The second feed recovered after a simulated connection loss."
+    "summary": "Two units appeared automatically. Both showed snapshots, status, temperature graphs and all four hotends. After a simulated 35-second outage in one client, the affected tile recovered on its own. The other stayed live."
   },
   "Bambu Lab P2S": {
     "date": "2026-12-26",

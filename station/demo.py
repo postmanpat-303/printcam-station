@@ -2,6 +2,7 @@
 
 import math
 import time
+from datetime import datetime, timedelta
 from functools import lru_cache
 
 from .catalog import PROFILES, ROOT
@@ -66,15 +67,26 @@ def update(states, step):
 
 
 def seed_history(log, samples):
-    """Provide an explicitly simulated warm-up for the offline chart."""
+    """Provide a simulated temperature chart and a short history on the demo wall."""
     from .activity import Sample, Watch
 
     now = time.monotonic()
+    clock = datetime.now()
+    events = []
     for state in samples:
-        watch = Watch()
+        watch = Watch(started=True)
         job = state.job
+        since = job.elapsed or 0
+        uid = state.d.uid
+        events.extend(((since + 120, uid, "connected"), (since, uid, "started")))
+        if job.state == "Paused":
+            events.append((25, uid, "paused"))
+        elif job.tool == 4:
+            events.extend(((130, uid, "camera_lost"), (96, uid, "camera_back")))
         for i in range(60):
             nozzle = 24 + (job.nozzle - 24) * min(1, max(0, (i - 7) / 11)) + math.sin(i) * 1.8
             bed = 24 + (job.bed - 24) * min(1, i / 13) + math.sin(0.4 * i) * 0.6
             watch.samples.append(Sample(now - 600 + i * 10, round(nozzle, 1), round(bed, 1), tool=job.tool))
-        log.watches[state.d.uid] = watch
+        log.watches[uid] = watch
+    for ago, uid, kind in sorted(events, reverse=True):
+        log.record(uid, kind, now - ago, clock - timedelta(seconds=ago))
