@@ -22,7 +22,7 @@ def frame(i, n):
 
 
 def make():
-    from .cards import State
+    from .state import State
 
     return [
         State(Device(model, model, "", PROFILES[model].adapter, uid=f"{i:032x}"))

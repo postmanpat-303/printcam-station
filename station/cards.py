@@ -2,62 +2,14 @@
 
 import time
 import weakref
-from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QFrame, QMenu, QProgressBar, QSizePolicy, QWidget
 
-from .devices import Device
 from .mirror import WINDOWS, Mirror
-from .monitor import Picture
-from .telemetry import Job
+from .state import State as State
 from .widgets import CutLabel, button, col, font, glyph, label, row
-
-
-@dataclass
-class State:
-    d: Device
-    picture: Picture | None = None
-    job: Job | None = None
-    updated: float = 0
-    status_error: str = ""
-    camera_error: str = ""
-    locked: str = ""
-    started: float = field(default_factory=time.monotonic)
-    angles: tuple[tuple[str, str], ...] = ()
-    active_slot: str = ""
-    camera_retry: float = 0
-    status_retry: float = 0
-    camera_failures: int = 0
-    status_failures: int = 0
-
-    def update(self, events):
-        for k in (
-            "picture",
-            "job",
-            "updated",
-            "status_error",
-            "camera_error",
-            "locked",
-            "angles",
-            "active_slot",
-            "camera_retry",
-            "status_retry",
-            "camera_failures",
-            "status_failures",
-        ):
-            if k in events:
-                setattr(self, k, events[k])
-
-    def recent_job(self, now):
-        limit = 35 if self.d.adapter.startswith("bambu") else 24
-        return self.job if self.job and not self.status_error and now - self.updated < limit else None
-
-    def health(self, now):
-        if self.picture:
-            return "Stale" if self.camera_error else self.picture.health(now)
-        return ""
 
 
 class View(QWidget):

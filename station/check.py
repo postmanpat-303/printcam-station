@@ -8,9 +8,9 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QComboBox, QWidget
 
-from .cards import State
 from .devices import expected_reports, expected_video
 from .monitor import Monitor
+from .state import State
 from .widgets import Dialog, badge, button, glyph, label, panel, row
 
 

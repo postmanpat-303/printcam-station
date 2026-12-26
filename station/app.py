@@ -5,6 +5,7 @@ import math
 import queue
 import time
 from dataclasses import replace
+from datetime import datetime
 
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QKeySequence, QPalette, QShortcut
@@ -18,7 +19,8 @@ from PySide6.QtWidgets import (
 )
 
 from . import demo, mirror
-from .cards import Card, State
+from .activity import Activity
+from .cards import Card
 from .catalog import MODEL_COUNT, PROFILES, ROOT
 from .devices import Wall, same_endpoint
 from .dialogs import About, Appearance, Edit, Models, Scan, confirm
@@ -26,10 +28,12 @@ from .discovery import Discovery
 from .finder import Finder, Permission
 from .klipper import PRIMARY
 from .monitor import Monitor
+from .notification import Desktop
 from .settings import Store
 from .smart import Assistant, Library, valid_name
+from .state import State
 from .themes import DEFAULT_THEME, THEMES
-from .widgets import CutLabel, badge, button, col, icon_mark, label, panel, recolor, row
+from .widgets import CutLabel, badge, button, col, glyph, icon_mark, label, panel, recolor, row
 
 
 class Main(QMainWindow):
@@ -60,6 +64,10 @@ class Main(QMainWindow):
         self.zoom = None
         self.demo = show_demo
         self.samples = []
+        self.activity = Activity()
+        self.simulation = Activity()
+        self.desktop = Desktop(self)
+        self.alert_key = None
         self.loading = 0
         self.last = 0
         self.last_mirror = 0
@@ -82,6 +90,7 @@ class Main(QMainWindow):
         self.shortcut("Ctrl+N", self.pick)
         self.shortcut("Ctrl+I", self.ip_connect)
         self.shortcut("Ctrl+O", self.open_code)
+        self.shortcut("Ctrl+L", self.show_activity)
         self.shortcut("Ctrl+R", self.discovery)
         if self.demo:
             self.samples = demo.make()
@@ -93,6 +102,7 @@ class Main(QMainWindow):
                 if d.hint:
                     self.assistant.request(d.hint)
         self.layout_wall(force=True)
+        self.desktop.sync()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(140)
@@ -136,6 +146,10 @@ class Main(QMainWindow):
         )
         self.theme_btn = button("", self.appearance, "icon", "palette", "Colour theme  ·  Ctrl+T", 21)
         self.about = button("", self.show_about, "icon", "about", "About PrintCam Station", 21)
+        self.bell = button(
+            "Activity", self.show_activity, "quiet", "bell", "Activity and alerts  ·  Ctrl+L", 18
+        )
+        bar.addWidget(self.bell)
         bar.addWidget(self.theme_btn)
         bar.addWidget(self.about)
         bar.addSpacing(3)
@@ -238,9 +252,13 @@ class Main(QMainWindow):
         app.setStyleSheet(t.sheet())
         self.setWindowIcon(QIcon(icon_mark(t, 128)))
         recolor(self, t)
+        if self.desktop.tray:
+            self.desktop.sync()
+        self.alert_key = None
         for tile in self.tiles:
             tile.refresh(time.monotonic())
             tile.view.update()
+        self.update_bell()
 
     def layout_menu(self):
         m = QMenu(self)
@@ -301,6 +319,7 @@ class Main(QMainWindow):
         key = (tuple(s.d.uid for s in states), self.page, self.zoom, cap, self.demo, self.width() < 980)
         self.find.setText("Discovery" if self.width() > 765 else "")
         self.code_button.setText("G-code" if self.width() > 900 else "")
+        self.update_bell()
         if self.width() <= 765:
             self.find.setFixedWidth(43)
         else:
@@ -388,6 +407,7 @@ class Main(QMainWindow):
             self.close()
             return
         self.demo = not self.demo
+        self.simulation = Activity()
         self.zoom = None
         self.page = 0
         if self.demo:
@@ -482,6 +502,77 @@ class Main(QMainWindow):
     def show_about(self):
         self.open_dialog(About(self))
 
+    @property
+    def timeline(self):
+        return self.simulation if self.demo else self.activity
+
+    def update_bell(self):
+        log = self.timeline
+        key = (self.width() < 895, len(log.issues), log.count())
+        if key == self.alert_key:
+            return
+        self.alert_key = key
+        compact, problems, new = key
+        score = problems or new
+        hue = self.theme.warn if problems else self.theme.accent if new else self.theme.muted
+        self.bell.setProperty("glyph", "ring" if score else "bell")
+        self.bell.setProperty("ink", hue)
+        self.bell.setText(
+            ("Activity" if not compact else "")
+            + (("  " if not compact else "") + str(score) if score else "")
+        )
+        tip = f"Activity and alerts  ·  Ctrl+L\n{problems} needing attention  ·  {new} new alerts"
+        self.bell.setToolTip(tip)
+        self.bell.setAccessibleName(tip)
+        self.bell.setIcon(QIcon(glyph(self.bell.property("glyph"), hue, 18)))
+
+    def show_activity(self):
+        from .center import ActivityCenter
+
+        dlg = ActivityCenter(self)
+        self.open_dialog(dlg)
+        self.update_bell()
+        if dlg.target:
+            action, uid = dlg.target
+            if action == "edit" and uid in self.states and not self.demo:
+                self.edit(uid)
+            else:
+                self.focus_camera(uid)
+
+    def focus_camera(self, uid):
+        for i, state in enumerate(self.current):
+            if state.d.uid == uid:
+                self.zoom = uid
+                self.page = i // self.capacity
+                self.next_page = time.monotonic() + 15
+                self.layout_wall()
+                self.tiles[0].view.setFocus()
+                break
+
+    def set_alerts(self, preferences):
+        if self.offline or self.demo:
+            return
+        self.wall.alerts = preferences
+        self.desktop.sync()
+        self.save()
+
+    def observe(self, now):
+        clock = datetime.now()
+        for uid, state in self.states.items():
+            for event in self.activity.observe(state, now, clock, uid in self.moves):
+                if not self.offline:
+                    self.desktop.pending.add(event, self.wall.alerts)
+        if self.demo:
+            for state in self.samples:
+                self.simulation.observe(state, now, clock)
+        if not self.offline:
+            self.desktop.send(now, clock)
+        self.update_bell()
+
+    def reset_history(self, uid):
+        self.activity.forget(uid)
+        self.desktop.pending.remove(uid)
+
     def open_code(self, path=None):
         from .inspector import Inspector, choose_file
 
@@ -570,6 +661,14 @@ class Main(QMainWindow):
         ):
             self.message("Check your system credential store to remove the previous key.", 12)
         self.wall.set_device(chosen)
+        if old and not old.d.same_secret_target(chosen):
+            self.reset_history(d.uid)
+        elif old and (old.d.camera_slot, old.d.camera, old.d.video) != (
+            chosen.camera_slot,
+            chosen.camera,
+            chosen.video,
+        ):
+            self.activity.new_angle(d.uid)
         self.secrets[d.uid] = secret
         self.moves.pop(d.uid, None)
         self.connect_device(chosen)
@@ -592,6 +691,7 @@ class Main(QMainWindow):
         if not self.store.readonly and not self.store.vault.remove(d):
             self.message("Check your system credential store to remove the previous key.")
         self.wall.forget(d)
+        self.reset_history(uid)
         self.secrets.pop(uid, None)
         self.moves.pop(uid, None)
         self.states.pop(uid, None)
@@ -614,6 +714,8 @@ class Main(QMainWindow):
             self.message("Camera list changed. Reopen the camera menu.")
             return
         d = replace(old.d, camera_slot=slot).validation(mirror.WINDOWS)
+        self.activity.new_angle(uid)
+        self.activity.record(uid, "angle", time.monotonic(), datetime.now())
         self.wall.set_device(d)
         self.connect_device(d)
         # Keep recent telemetry with its actual original timestamp, never
@@ -646,6 +748,9 @@ class Main(QMainWindow):
         except ValueError:
             return
         if event in ("added", "upgraded"):
+            self.activity.record(
+                d.uid, "found" if event == "added" else "identified", time.monotonic(), datetime.now()
+            )
             self.secrets.pop(d.uid, None)
             self.connect_device(d)
             if d.hint:
@@ -660,6 +765,7 @@ class Main(QMainWindow):
         elif event == "moved":
             if self.moves.get(d.uid) != found.ip:
                 self.moves[d.uid] = found.ip
+                self.activity.record(d.uid, "moved", time.monotonic(), datetime.now())
                 self.message(f"{d.name} has a new address. Review it in printer settings.", 12)
         elif event == "limit":
             self.message("Automatic setup limit reached. You can still add printers by address.")
@@ -727,6 +833,7 @@ class Main(QMainWindow):
         if now - self.last < 0.5:
             return
         self.last = now
+        self.observe(now)
         if now > self.message_until:
             self.notice.hide()
         n = len(self.current)
@@ -767,6 +874,7 @@ class Main(QMainWindow):
                 )
 
     def closeEvent(self, event):
+        self.desktop.close()
         self.assistant.consent(False)
         if self.inspector:
             self.inspector.close()
@@ -776,7 +884,8 @@ class Main(QMainWindow):
         for worker in self.workers.values():
             worker.stop()
         for tile in self.tiles:
-            tile.mirror.close()
+            tile.retire()
+        self.tiles.clear()
         super().closeEvent(event)
 
 

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from ipaddress import IPv4Address, IPv4Network
 from urllib.parse import parse_qsl, urlsplit
 
+from .alerts import AlertOptions
 from .catalog import ADAPTERS, PROFILES
 
 LAN = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
@@ -393,6 +394,7 @@ class Wall:
     theme: str = "Standard Dark"
     capacity: int = 4
     lookup: bool | None = None
+    alerts: AlertOptions = field(default_factory=AlertOptions)
 
     def forget(self, d):
         self.devices.remove(d)

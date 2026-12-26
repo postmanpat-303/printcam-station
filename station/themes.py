@@ -56,6 +56,9 @@ class Theme:
         QCheckBox::indicator {{ width:16px; height:16px; border-radius:5px; background:{self.well}; border:1px solid {self.muted}; }}
         QCheckBox::indicator:checked {{ background:{self.accent}; border:3px solid {self.panel}; width:12px; height:12px; }}
         QCheckBox:focus {{ color:{self.secondary}; }}
+        QCheckBox:disabled, QComboBox:disabled {{ color:{self.muted}; }}
+        QCheckBox::indicator:disabled:checked {{ background:{self.muted}; }}
+        QCheckBox::indicator:disabled:unchecked {{ border:1px solid {self.line}; }}
         QAbstractItemView, QMenu {{ border:1px solid {self.line}; border-radius:6px; background:{self.panel}; alternate-background-color:{self.well}; outline:none; }}
         QAbstractItemView::item, QMenu::item {{ padding:8px; }}
         QAbstractItemView::item:selected, QMenu::item:selected {{ background:{self.accent}; color:{self.accent_ink}; }}

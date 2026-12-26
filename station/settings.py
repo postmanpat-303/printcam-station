@@ -8,6 +8,7 @@ import tempfile
 from dataclasses import asdict, replace
 from pathlib import Path
 
+from .alerts import AlertOptions
 from .catalog import ADAPTERS, PROFILES
 from .devices import Device, Wall, same_endpoint, token, validate_pin
 
@@ -130,6 +131,7 @@ class Store:
                 scan=cfg.get("scan", True) is True,
                 hidden=set(cfg.get("hidden", [])),
                 lookup=cfg.get("lookup") if type(cfg.get("lookup")) is bool else None,
+                alerts=AlertOptions.load(cfg.get("alerts")) if path == self.path else AlertOptions(),
             )
             if cfg.get("capacity") in (4, 6, 9):
                 wall.capacity = cfg["capacity"]
@@ -215,6 +217,7 @@ class Store:
                 "theme": wall.theme,
                 "scan": wall.scan,
                 "lookup": wall.lookup,
+                "alerts": asdict(wall.alerts),
                 "capacity": wall.capacity,
                 "hidden": sorted(wall.hidden),
                 "devices": [asdict(d) for d in wall.devices],
