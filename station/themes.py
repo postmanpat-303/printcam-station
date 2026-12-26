@@ -30,6 +30,7 @@ class Theme:
         QLabel {{ background:transparent; border:none; }}
         QLabel[role="muted"] {{ color:{self.muted}; }}
         QLabel[role="accent"] {{ color:{self.accent}; }}
+        QLabel[role="secondary"] {{ color:{self.secondary}; }}
         QLabel[role="warn"] {{ color:{self.warn}; }}
         QLabel[role="bad"] {{ color:{self.bad}; }}
         QLabel[role="good"] {{ color:{self.good}; }}

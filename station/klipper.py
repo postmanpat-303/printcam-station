@@ -7,7 +7,10 @@ from urllib.parse import quote
 from . import telemetry as tm
 from .transport import AccessRequired, Unsupported
 
-OBJECTS = "/printer/objects/query?print_stats&virtual_sdcard&display_status&heater_bed&toolhead=extruder"
+OBJECTS = (
+    "/printer/objects/query?print_stats&virtual_sdcard=progress&display_status=progress"
+    "&heater_bed=temperature,target&toolhead=extruder&fan=speed&gcode_move=speed_factor,extrude_factor"
+)
 TOOL = re.compile(r"extruder(?:[1-9]\d?)?")
 PRIMARY = "Klipper / Moonraker"
 
@@ -21,9 +24,10 @@ def report(api):
         choices.update(dict.fromkeys(["extruder1", "extruder2", "extruder3"]))
     elif isinstance(tool, str) and TOOL.fullmatch(tool):
         choices[tool] = None
-    data = api.json(OBJECTS + "&" + "&".join(choices))
+    data = api.json(OBJECTS + "&" + "&".join(f"{key}=temperature,target" for key in choices))
     status = data["result"]["status"]
-    active = (status.get("toolhead") or {}).get("extruder")
+    head = status.get("toolhead")
+    active = head.get("extruder") if isinstance(head, dict) else None
     if isinstance(active, str) and TOOL.fullmatch(active):
         api.last_tool = active
     stats = status["print_stats"]

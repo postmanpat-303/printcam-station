@@ -54,6 +54,15 @@ def normalize(state):
 
 
 @dataclass(frozen=True)
+class Heater:
+    """Numbered from one, in line with labels on multi-tool printer tiles."""
+
+    number: int
+    actual: float | None = None
+    target: float | None = None
+
+
+@dataclass(frozen=True)
 class Job:
     state: str
     pct: float | None = None
@@ -66,6 +75,13 @@ class Job:
     tool: int | None = None
     estimated: bool = False
     elapsed: float | None = None
+    nozzle_target: float | None = None
+    bed_target: float | None = None
+    heaters: tuple[Heater, ...] = ()
+    fan: float | None = None
+    speed_factor: float | None = None
+    flow_factor: float | None = None
+    filament_mm: float | None = None
 
     @property
     def duration(self):
@@ -94,19 +110,37 @@ def job(state, pct=None, name="", nozzle=None, bed=None, seconds=None, layer=Non
     )
 
 
+def _read(group, key):
+    return group.get(key) if isinstance(group, dict) else None
+
+
+def heaters(groups, klipper):
+    pattern = r"extruder([1-9]\d?)?" if klipper else r"tool(\d{1,2})"
+    values = []
+    for key, details in groups.items():
+        matched = re.fullmatch(pattern, key) if isinstance(key, str) else None
+        if matched:
+            n = int(matched[1] or 0) + 1
+            actual = number(_read(details, "temperature" if klipper else "actual"), ceiling=1000)
+            target = number(_read(details, "target"), ceiling=1000)
+            if actual is not None or target is not None:
+                values.append(Heater(n, actual, target))
+    return tuple(sorted(values, key=lambda x: x.number)[:12])
+
+
 def moon(body, metadata=None):
     s = body["result"]["status"]
     p = s["print_stats"]
-    info = p.get("info") or {}
+    info = p.get("info") if isinstance(p.get("info"), dict) else {}
     metadata = metadata or {}
-    byte_progress = number((s.get("virtual_sdcard") or {}).get("progress"), 100, 100)
+    byte_progress = number(_read(s.get("virtual_sdcard"), "progress"), 100, 100)
     # Klipper exposes the slicer's M73 in display_status. At byte zero the display
     # can still describe the previous file, so leave a fresh start at zero.
-    display = number((s.get("display_status") or {}).get("progress"), 100, 100)
+    display = number(_read(s.get("display_status"), "progress"), 100, 100)
     progress = byte_progress
     if byte_progress is None or (byte_progress and display and (display < 100 or byte_progress >= 95)):
         progress = display
-    active = (s.get("toolhead") or {}).get("extruder") or "extruder"
+    active = _read(s.get("toolhead"), "extruder") or "extruder"
     if not isinstance(active, str) or not re.fullmatch(r"extruder(?:[1-9]\d?)?", active):
         active = "extruder"
     tool = int(active[8:] or 0) + 1 if active != "extruder" or "extruder1" in s else None
@@ -119,15 +153,29 @@ def moon(body, metadata=None):
         p["state"],
         progress,
         p.get("filename"),
-        (s.get(active) or {}).get("temperature"),
-        (s.get("heater_bed") or {}).get("temperature"),
+        _read(s.get(active), "temperature"),
+        _read(s.get("heater_bed"), "temperature"),
         seconds=remaining,
         layer=info.get("current_layer"),
         layers=info.get("total_layer") or metadata.get("layer_count"),
     )
+    filament = number(p.get("filament_used"), ceiling=100_000_000)
     if state.state not in ("Printing", "Paused", "Complete", "Error", "Cancelled"):
         elapsed = None
-    return replace(state, tool=tool, estimated=remaining is not None, elapsed=elapsed)
+        filament = None
+    return replace(
+        state,
+        tool=tool,
+        estimated=remaining is not None,
+        elapsed=elapsed,
+        nozzle_target=number(_read(s.get(active), "target"), ceiling=1000),
+        bed_target=number(_read(s.get("heater_bed"), "target"), ceiling=600),
+        heaters=heaters(s, True),
+        fan=number(_read(s.get("fan"), "speed"), 100, 100),
+        speed_factor=number(_read(s.get("gcode_move"), "speed_factor"), 100, 10000),
+        flow_factor=number(_read(s.get("gcode_move"), "extrude_factor"), 100, 10000),
+        filament_mm=filament,
+    )
 
 
 def octo(data, temperatures=None):
@@ -153,7 +201,14 @@ def octo(data, temperatures=None):
         else None
     )
     tool = 1 if state.nozzle is not None and "tool1" in temps else None
-    return replace(state, tool=tool, elapsed=elapsed)
+    return replace(
+        state,
+        tool=tool,
+        elapsed=elapsed,
+        nozzle_target=number(_read(temps.get("tool0"), "target"), ceiling=1000),
+        bed_target=number(_read(temps.get("bed"), "target"), ceiling=600),
+        heaters=heaters(temps, False),
+    )
 
 
 def prusa(data, detail=None):

@@ -1,12 +1,13 @@
 """A labelled, offline walkthrough using original Blender renders and simulated jobs."""
 
+import math
 import time
 from functools import lru_cache
 
 from .catalog import PROFILES, ROOT
 from .devices import Device
 from .monitor import Picture
-from .telemetry import Job
+from .telemetry import Heater, Job
 
 SCENES = [
     ("Snapmaker U1", "Twist vase.3mf", 64, 456, 1980, 215, 60),
@@ -39,6 +40,7 @@ def update(states, step):
             pct += bump
             left -= bump * 45
         state = states[i]
+        u1 = i == 0
         state.job = Job(
             "Paused" if pause else "Printing",
             pct,
@@ -48,6 +50,31 @@ def update(states, step):
             left,
             int(layers * pct / 100),
             layers,
+            tool=4 if u1 else None,
+            elapsed=int(left * pct / (100 - pct)),
+            nozzle_target=215 if u1 else None,
+            bed_target=60 if u1 else None,
+            heaters=(Heater(1, 31, 0), Heater(2, 30, 0), Heater(3, 32, 0), Heater(4, 215, 215))
+            if u1
+            else (),
+            fan=85 if u1 else None,
+            speed_factor=100 if u1 else None,
+            flow_factor=98 if u1 else None,
         )
         state.picture = Picture(frame(i, 0 if pause else step % 18), now, now, 1)
         state.updated = now
+
+
+def seed_history(log, samples):
+    """Provide an explicitly simulated warm-up for the offline chart."""
+    from .activity import Sample, Watch
+
+    now = time.monotonic()
+    for state in samples:
+        watch = Watch()
+        job = state.job
+        for i in range(60):
+            nozzle = 24 + (job.nozzle - 24) * min(1, max(0, (i - 7) / 11)) + math.sin(i) * 1.8
+            bed = 24 + (job.bed - 24) * min(1, i / 13) + math.sin(0.4 * i) * 0.6
+            watch.samples.append(Sample(now - 600 + i * 10, round(nozzle, 1), round(bed, 1), tool=job.tool))
+        log.watches[state.d.uid] = watch

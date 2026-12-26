@@ -95,6 +95,7 @@ class Sample:
     nozzle: float | None = None
     bed: float | None = None
     progress: float | None = None
+    tool: int | None = None
 
 
 @dataclass
@@ -158,8 +159,19 @@ class Watch:
     def sample(self, job, now):
         while self.samples and self.samples[0].at < now - TREND_WINDOW:
             self.samples.popleft()
-        if not self.samples or now - self.samples[-1].at >= SAMPLE_STEP:
-            self.samples.append(Sample(now, job.nozzle, job.bed, job.pct) if job else Sample(now))
+        value = Sample(now, job.nozzle, job.bed, job.pct, job.tool) if job else Sample(now)
+        if (
+            not self.samples
+            or now - self.samples[-1].at >= SAMPLE_STEP
+            or (
+                job
+                and self.samples[-1].nozzle is None
+                and self.samples[-1].bed is None
+                and self.samples[-1].progress is None
+                and any(v is not None for v in (job.nozzle, job.bed, job.pct))
+            )
+        ):
+            self.samples.append(value)
 
     def observe(self, state, now, moved, record):
         issues = []

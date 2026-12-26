@@ -150,6 +150,8 @@ class View(QWidget):
     def keyPressEvent(self, e):
         if e.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return):
             self.card.toggle()
+        elif e.key() == Qt.Key.Key_D and not e.modifiers():
+            self.card.details()
         else:
             super().keyPressEvent(e)
 
@@ -172,6 +174,10 @@ class Card(QFrame):
         line.addWidget(self.name, 1)
         self.pill = label("", 12, True)
         line.addWidget(self.pill)
+        self.insights = button(
+            "", self.details, "icon", "activity", "Printer details and temperatures  ·  D", 18
+        )
+        line.addWidget(self.insights)
         self.angle_button = button("", self.angle_menu, "icon", "cam", "Choose camera angle", 17)
         line.addWidget(self.angle_button)
         self.angle_button.hide()
@@ -225,6 +231,7 @@ class Card(QFrame):
         self.name.setText(self.state.d.name)
         self.name.setAccessibleName(self.state.d.name)
         back = bool(self.owner.zoom)
+        self.insights.setAccessibleName("Printer details for " + self.state.d.name)
         tip = "Back to wall" if back else "Enlarge camera"
         self.view.setAccessibleName("Back to wall" if back else "Enlarge " + self.state.d.name)
         if self.view.pix:
@@ -239,6 +246,9 @@ class Card(QFrame):
 
     def toggle(self):
         self.owner.toggle(self.state.d.uid)
+
+    def details(self):
+        self.owner.show_details(self.state.d.uid)
 
     def populate_angles(self, menu):
         state = self.state
@@ -268,6 +278,7 @@ class Card(QFrame):
                 "Return to wall" if self.owner.zoom else "Enlarge",
                 self.toggle,
             ),
+            ("activity", "Printer details", self.details),
             ("settings", "Settings", lambda: self.owner.edit(uid)),
             ("retry", "Reconnect", lambda: self.owner.reconnect(uid)),
         ]
@@ -430,6 +441,7 @@ class Card(QFrame):
             metrics = "Image unchanged   ·   " + metrics
         allow_angles = bool((len(state.angles) > 1 or d.camera_slot) and d.video and not self.owner.demo)
         self.angle_button.setVisible(allow_angles)
+        self.insights.setVisible(bool(self.owner.zoom) or self.width() >= (500 if allow_angles else 435))
         if allow_angles:
             selected = dict(state.angles).get(state.active_slot or d.camera_slot, "")
             tip = "Choose camera angle" + (" · " + selected if selected else "")

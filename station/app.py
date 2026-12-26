@@ -95,6 +95,7 @@ class Main(QMainWindow):
         if self.demo:
             self.samples = demo.make()
             demo.update(self.samples, 0)
+            demo.seed_history(self.simulation, self.samples)
         else:
             for d in self.wall.devices:
                 self.secrets[d.uid] = self.store.vault.get(d)
@@ -414,6 +415,7 @@ class Main(QMainWindow):
             self.samples = demo.make()
             self.loading = 0
             demo.update(self.samples, 0)
+            demo.seed_history(self.simulation, self.samples)
         else:
             self.samples = []
         self.layout_wall(force=True)
@@ -538,6 +540,19 @@ class Main(QMainWindow):
                 self.edit(uid)
             else:
                 self.focus_camera(uid)
+
+    def show_details(self, uid):
+        from .details import Details
+
+        if not any(s.d.uid == uid for s in self.current):
+            return
+        dlg = Details(self, uid)
+        self.open_dialog(dlg)
+        if not self.demo and uid in self.states:
+            if dlg.target == "edit":
+                self.edit(uid)
+            elif dlg.target == "reconnect":
+                self.reconnect(uid)
 
     def focus_camera(self, uid):
         for i, state in enumerate(self.current):
