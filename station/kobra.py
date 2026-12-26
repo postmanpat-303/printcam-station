@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import closing, suppress
+from dataclasses import replace
 from urllib.parse import urlsplit
 
 from .telemetry import job, number
@@ -29,7 +30,7 @@ def snapshot(state):
     j = state.job
     temps = state.temperatures
     label = state.status.value
-    return job(
+    result = job(
         label,
         j.progress if j else None,
         j.filename if j else "",
@@ -38,6 +39,15 @@ def snapshot(state):
         number(j.remain_time, 60) if j else None,
         j.current_layer if j else None,
         j.total_layers if j else None,
+    )
+    return replace(
+        result,
+        nozzle_target=number(getattr(temps, "nozzle_target", None), ceiling=1000),
+        bed_target=number(getattr(temps, "bed_target", None), ceiling=600),
+        elapsed=number(getattr(j, "print_time", None), 60, 31_536_000)
+        if result.state in ("Printing", "Paused")
+        else None,
+        fan=number(getattr(getattr(state, "fans", None), "fan_speed_pct", None), ceiling=100),
     )
 
 

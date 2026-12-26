@@ -2,12 +2,14 @@
 
 import re
 import socket
+from dataclasses import replace
 
-from .telemetry import job, number
+from .telemetry import Heater, job, number
 from .transport import Unsupported
 
 SD_POSITION = re.compile(r"\bSD printing byte\s+(\d{1,15})\s*/\s*(\d{1,15})\b", re.I)
-TEMPERATURE = re.compile(r"(?:^|\s)(T\d*|B):\s*(-?\d{1,4}(?:\.\d+)?)", re.I)
+TEMP = r"(-?\d{1,4}(?:\.\d+)?)(?![\d.])"
+TEMPERATURE = re.compile(r"(?:^|\s)(T\d{0,2}|B):\s*" + TEMP + r"(?:\s*/\s*" + TEMP + r")?", re.I)
 PROGRESS = re.compile(r"^(?:(?:echo|recv):\s*)?(?:N\d{1,9}\s+)?M73(?=\s|[PR])", re.I)
 VALUE = re.compile(r"([PR])\s*(\d+(?:\.\d+)?)", re.I)
 
@@ -26,6 +28,8 @@ class Reader:
     def __init__(self):
         self.pct = self.remaining = None
         self.nozzle = self.bed = None
+        self.nozzle_target = self.bed_target = None
+        self.tools = {}
         self.last_job = self.last_nozzle = self.last_bed = self.last_time = float("-inf")
         self.state = "Reports only"
 
@@ -38,20 +42,29 @@ class Reader:
         if now - self.last_time > 24:
             self.remaining = None
         if now - self.last_nozzle > 24:
-            self.nozzle = None
+            self.nozzle = self.nozzle_target = None
         if now - self.last_bed > 24:
-            self.bed = None
+            self.bed = self.bed_target = None
+        self.tools = {n: pair for n, pair in self.tools.items() if now - pair[0] <= 24}
         changed = False
-        for field, value in TEMPERATURE.findall(line):
-            val = number(value, ceiling=1000)
+        readings = TEMPERATURE.findall(line)
+        active = any(field.upper() == "T" for field, _, _ in readings)
+        for field, value, target in readings:
+            field = field.upper()
+            maximum = 600 if field == "B" else 1000
+            val = number(value, ceiling=maximum)
+            desired = number(target, ceiling=maximum)
             if val is None:
                 continue
-            if field.upper() in ("T", "T0") and not (field.upper() == "T0" and self.last_nozzle == now):
+            if field in ("T", "T0") and not (field == "T0" and active):
                 self.nozzle, self.last_nozzle = val, now
-            elif field.upper() == "B":
+                self.nozzle_target = desired
+            elif field == "B":
                 self.bed, self.last_bed = val, now
-            else:
-                continue
+                self.bed_target = desired
+            if field.startswith("T") and field[1:]:
+                index = int(field[1:]) + 1
+                self.tools[index] = (now, Heater(index, val, desired))
             changed = True
         lower = line.casefold()
         position = SD_POSITION.search(line)
@@ -77,9 +90,18 @@ class Reader:
         elif not changed:
             return None
         else:
-            return job(self.state, self.pct, "", self.nozzle, self.bed, self.remaining)
+            return self.report()
         self.last_job = now
-        return job(self.state, self.pct, "", self.nozzle, self.bed, self.remaining)
+        return self.report()
+
+    def report(self):
+        result = job(self.state, self.pct, "", self.nozzle, self.bed, self.remaining)
+        return replace(
+            result,
+            nozzle_target=self.nozzle_target,
+            bed_target=self.bed_target,
+            heaters=tuple(self.tools[n][1] for n in sorted(self.tools)[:12]),
+        )
 
 
 def listen(worker):

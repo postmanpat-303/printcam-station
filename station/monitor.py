@@ -1,6 +1,5 @@
 """Independent cancellable readers. The UI only ever receives the newest state and frame."""
 
-import json
 import threading
 import time
 from contextlib import closing, suppress
@@ -9,7 +8,7 @@ from dataclasses import dataclass
 from . import klipper
 from . import telemetry as tm
 from .devices import ROUTED, expected_video, private
-from .transport import MAX_JSON, AccessRequired, Local, Unsupported, decode, start_snap, websocket
+from .transport import AccessRequired, Local, Unsupported, decode, start_snap
 from .webcams import candidates
 
 
@@ -243,38 +242,9 @@ class Monitor:
                     break
 
     def socket_status(self):
-        d = self.d
-        sdcp = d.adapter == "sdcp"
-        combined = {}
-        with websocket(d.ip, d.port, "/websocket" if sdcp else "/", timeout=15) as ws:
-            while not self.done.is_set():
-                raw = ws.recv()
-                if not raw or len(raw) > MAX_JSON:
-                    raise ValueError()
-                report = json.loads(raw)
-                if sdcp:
-                    if isinstance(report.get("Status"), dict) and "PrintInfo" in report["Status"]:
-                        self.job(tm.sdcp(report))
-                    continue
-                if "result" in report and isinstance(report["result"], dict):
-                    report = report["result"]
-                if not any(
-                    k in report
-                    for k in (
-                        "state",
-                        "deviceState",
-                        "printProgress",
-                        "printLeftTime",
-                        "layer",
-                        "printFileName",
-                    )
-                ):
-                    continue
-                if "printFileName" in report and report["printFileName"] != combined.get("printFileName"):
-                    combined = {k: v for k, v in combined.items() if k in ("state", "deviceState")}
-                combined.update(report)
-                if "state" in combined or "deviceState" in combined:
-                    self.job(tm.creality(combined))
+        from .socketfeed import listen
+
+        listen(self)
 
     def set_stream(self, url):
         if self.stream != url:

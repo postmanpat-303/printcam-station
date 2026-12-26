@@ -50,6 +50,7 @@ def normalize(state):
         "finishing": "Finishing",
         "busy": "Busy",
         "printing from sd": "Printing",
+        "no sd job": "No SD job",
     }.get(value, value.capitalize())
 
 
@@ -255,7 +256,7 @@ def ulti(data):
 
 
 def bambu(data):
-    return job(
+    result = job(
         data["gcode_state"],
         data.get("mc_percent"),
         data.get("subtask_name") or data.get("gcode_file"),
@@ -265,24 +266,50 @@ def bambu(data):
         data.get("layer_num"),
         data.get("total_layer_num"),
     )
+    return replace(
+        result,
+        nozzle_target=number(data.get("nozzle_target_temper"), ceiling=1000),
+        bed_target=number(data.get("bed_target_temper"), ceiling=600),
+    )
 
 
 def creality(data):
     code = data.get("state", data.get("deviceState"))
     if code is None:
         raise ValueError()
-    label = {"0": "Idle", "1": "Printing", "2": "Complete"}.get(
-        str(code), str(code) if str(code).isalpha() else "Connected"
-    )
-    return job(
+    states = {
+        "0": "Idle",
+        "1": "Printing",
+        "2": "Complete",
+        "4": "Stopped",
+        "5": "Paused",
+        "7": "Cancelling",
+        "9": "Preparing",
+    }
+    if "state" not in data:
+        # deviceState describes the machine, not necessarily a job.
+        states = {"0": "Idle", "1": "Printing", "7": "Busy"}
+    label = states.get(str(code), str(code) if str(code).isalpha() else "Connected")
+    if (
+        label == "Complete"
+        and (progress := number(data.get("printProgress"), ceiling=100)) is not None
+        and progress < 100
+    ):
+        label = "Finishing"
+    result = job(
         label,
         data.get("printProgress"),
         data.get("printFileName") or data.get("printName"),
         data.get("nozzleTemp"),
         data.get("bedTemp0"),
-        data.get("printLeftTime"),
+        data.get("printLeftTime", data.get("printTimeLeft")),
         data.get("layer"),
         data.get("TotalLayer"),
+    )
+    return replace(
+        result,
+        nozzle_target=number(data.get("targetNozzleTemp"), ceiling=1000),
+        bed_target=number(data.get("targetBedTemp0"), ceiling=600),
     )
 
 
@@ -307,13 +334,18 @@ def sdcp(data):
     }.get(code, "Connected")
     if 1 in active and label == "Idle":
         label = "Printing"
-    if 1 not in active and label == "Printing" and 0 in active:
+    if 1 not in active and label not in ("Complete", "Stopped") and 0 in active:
         label = "Idle"
     current = number(p.get("CurrentLayer"))
     total = number(p.get("TotalLayer"))
     pct = 100 * current / total if total and current is not None else None
     ticks, elapsed = number(p.get("TotalTicks")), number(p.get("CurrentTicks"))
     left = (ticks - elapsed) / 1000 if ticks and elapsed is not None else None
-    return job(
+    result = job(
         label, pct, p.get("Filename"), s.get("TempOfNozzle"), s.get("TempOfHotbed"), left, current, total
+    )
+    return replace(
+        result,
+        elapsed=number(elapsed, 0.001, 31_536_000) if label not in ("Idle", "Connected") else None,
+        estimated=result.remaining is not None,
     )

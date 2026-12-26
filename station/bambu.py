@@ -54,22 +54,34 @@ class Reports:
 
     def accept(self, p, now):
         previous = self.data
+        # A file change may be announced before the next status packet.
+        # Don't label the incoming job with the last one's finish state.
         state = p.get("gcode_state")
-        if (
-            any(
-                p.get(k) and p[k] != previous.get(k) and k in previous
-                for k in ("subtask_name", "gcode_file")
-            )
-            or (
-                previous.get("gcode_state") in ("IDLE", "FINISH", "FAILED")
-                and state in ("PREPARE", "RUNNING")
-            )
-            or state == "IDLE"
-        ):
+        if not isinstance(state, str) or not state.strip():
+            state = None
+        changed = any(
+            p.get(k) and p[k] != previous.get(k) and k in previous for k in ("subtask_name", "gcode_file")
+        )
+        terminal = previous.get("gcode_state") in ("IDLE", "FINISH", "FAILED")
+        if changed and terminal and not state:
+            previous.pop("gcode_state", None)
+        if changed or (terminal and state in ("PREPARE", "RUNNING")) or state == "IDLE":
             for key in self.fields:
                 previous.pop(key, None)
+        if state:
+            previous["gcode_state"] = state[:48]
         previous.update(
-            {k: p[k] for k in ("gcode_state", "nozzle_temper", "bed_temper", *self.fields) if k in p}
+            {
+                k: p[k][:512] if isinstance(p[k], str) else p[k]
+                for k in (
+                    "nozzle_temper",
+                    "bed_temper",
+                    "nozzle_target_temper",
+                    "bed_target_temper",
+                    *self.fields,
+                )
+                if k in p and (p[k] is None or type(p[k]) in (str, float, int))
+            }
         )
         if "gcode_state" in previous and (
             state or any(k in p for k in ("mc_percent", "mc_remaining_time", "layer_num"))

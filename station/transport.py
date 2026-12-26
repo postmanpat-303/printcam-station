@@ -289,7 +289,7 @@ class Local:
 
 
 @contextmanager
-def websocket(host, port, path="/", timeout=5):
+def websocket(host, port, path="/", timeout=5, *, slicer=False):
     import websocket as ws
 
     if not private(host):
@@ -298,6 +298,9 @@ def websocket(host, port, path="/", timeout=5):
         ws.create_connection(
             f"ws://{host}:{port}{path}",
             timeout=timeout,
+            # Some Creality releases accept the slicer protocol without
+            # echoing the optional protocol name in the handshake.
+            header=["Sec-WebSocket-Protocol: wsslicer"] if slicer else [],
             http_no_proxy=[host],
             redirect_limit=0,
             enable_multithread=True,
