@@ -61,13 +61,14 @@ def notices():
                 shutil.copyfile(folder / f, RES / "Python.txt")
                 break
     records.append("CPython " + platform.python_version())
+    records.sort()
     records.append("\nShared media libraries as reported by PyAV")
     for lib, spec in sorted(library_meta.items()):
         version = ".".join(map(str, spec["version"]))
         records.append(f"{lib} {version}    {spec['license']}")
     records.append("For the other bundled codecs, notices and source links, see NOTICES.md.")
     (RES / "versions.txt").write_text(
-        "Build environment and dependency versions\n\n" + "\n".join(sorted(records)) + "\n",
+        "Build environment and dependency versions\n\n" + "\n".join(records) + "\n",
         encoding="utf-8",
     )
 
